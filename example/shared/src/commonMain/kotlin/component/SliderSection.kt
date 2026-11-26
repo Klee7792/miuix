@@ -24,17 +24,93 @@ import androidx.compose.ui.unit.sp
 import i18n.LocalStrings
 import i18n.Str
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.RangeSlider
+import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.VerticalSlider
 import top.yukonga.miuix.kmp.preference.RangeSliderPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
+import kotlin.math.roundToInt
+
+private val CustomKeyPoints = listOf(0f, 25f, 50f, 75f, 100f)
+private val CustomRangeKeyPoints = listOf(0f, 20f, 40f, 60f, 80f, 100f)
+
+/** Keeps standalone sliders' label and row spacing consistent with the preference demos. */
+fun LazyListScope.basicSliderSection() {
+    item(key = "basicSlider") {
+        val s = LocalStrings.current
+        SmallTitle(text = s[Str.Slider])
+        Card(
+            modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            insideMargin = PaddingValues(16.dp),
+        ) {
+            var value by remember { mutableFloatStateOf(0.3f) }
+            Text(text = "Value: ${(value * 100).roundToInt()}%")
+            Slider(
+                value = value,
+                onValueChange = { value = it },
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+            )
+            var stepsValue by remember { mutableFloatStateOf(3f) }
+            Text(text = "Steps: ${stepsValue.toInt()}/8")
+            Slider(
+                value = stepsValue,
+                onValueChange = { stepsValue = it },
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                valueRange = 0f..8f,
+                steps = 7,
+                showKeyPoints = true,
+            )
+            Text(text = s[Str.Disabled])
+            Slider(
+                value = 0.7f,
+                onValueChange = {},
+                modifier = Modifier.padding(top = 8.dp),
+                enabled = false,
+            )
+        }
+    }
+    item(key = "basicRangeSlider") {
+        val s = LocalStrings.current
+        SmallTitle(text = s[Str.RangeSlider])
+        Card(
+            modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+            insideMargin = PaddingValues(16.dp),
+        ) {
+            var value by remember { mutableStateOf(0.2f..0.8f) }
+            Text(text = "Range: ${(value.start * 100).toInt()}% - ${(value.endInclusive * 100).toInt()}%")
+            RangeSlider(
+                value = value,
+                onValueChange = { value = it },
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+            )
+            var stepsValue by remember { mutableStateOf(2f..6f) }
+            Text(text = "Steps: ${stepsValue.start.toInt()} - ${stepsValue.endInclusive.toInt()}")
+            RangeSlider(
+                value = stepsValue,
+                onValueChange = { stepsValue = it },
+                modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                valueRange = 0f..8f,
+                steps = 7,
+                showKeyPoints = true,
+            )
+            Text(text = s[Str.Disabled])
+            RangeSlider(
+                value = 0.3f..0.7f,
+                onValueChange = {},
+                modifier = Modifier.padding(top = 8.dp),
+                enabled = false,
+            )
+        }
+    }
+}
 
 fun LazyListScope.sliderSection() {
     item(key = "slider") {
         val s = LocalStrings.current
-        SmallTitle(text = s[Str.Slider])
+        SmallTitle(text = "SliderPreference")
         Card(
             modifier = Modifier
                 .padding(horizontal = 12.dp)
@@ -45,7 +121,7 @@ fun LazyListScope.sliderSection() {
                 value = sliderValue,
                 onValueChange = { sliderValue = it },
                 title = s[Str.Normal],
-                valueText = "${(sliderValue * 100).toInt()}%",
+                valueText = "${(sliderValue * 100).roundToInt()}%",
                 insideMargin = PaddingValues(16.dp, 16.dp, 16.dp, 0.dp),
             )
             var stepsValue by remember { mutableFloatStateOf(100f) }
@@ -53,7 +129,7 @@ fun LazyListScope.sliderSection() {
                 value = stepsValue,
                 onValueChange = { stepsValue = it },
                 title = s[Str.Steps],
-                valueText = "${stepsValue.toInt()}/200",
+                valueText = "${stepsValue.roundToInt()}/200",
                 valueRange = 0f..200f,
                 steps = 199,
                 hapticEffect = SliderDefaults.SliderHapticEffect.Step,
@@ -64,7 +140,7 @@ fun LazyListScope.sliderSection() {
                 value = stepsWithKeyPointsValue,
                 onValueChange = { stepsWithKeyPointsValue = it },
                 title = s[Str.StepsWithKeyPoints],
-                valueText = "${stepsWithKeyPointsValue.toInt()}/8",
+                valueText = "${stepsWithKeyPointsValue.roundToInt()}/8",
                 valueRange = 0f..8f,
                 steps = 7,
                 hapticEffect = SliderDefaults.SliderHapticEffect.Step,
@@ -76,11 +152,11 @@ fun LazyListScope.sliderSection() {
                 value = customKeyPointsValue,
                 onValueChange = { customKeyPointsValue = it },
                 title = s[Str.CustomKeyPoints],
-                valueText = "${customKeyPointsValue.toInt()}%",
+                valueText = "${customKeyPointsValue.roundToInt()}%",
                 valueRange = 0f..100f,
                 showKeyPoints = true,
                 hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                keyPoints = listOf(0f, 25f, 50f, 75f, 100f),
+                keyPoints = CustomKeyPoints,
                 insideMargin = PaddingValues(16.dp, 16.dp, 16.dp, 0.dp),
             )
             val disabledValue = 0.7f
@@ -88,13 +164,17 @@ fun LazyListScope.sliderSection() {
                 value = disabledValue,
                 onValueChange = {},
                 title = s[Str.Disabled],
-                valueText = "${(disabledValue * 100).toInt()}%",
+                valueText = "${(disabledValue * 100).roundToInt()}%",
                 enabled = false,
             )
         }
+    }
+}
 
-        // RangeSlider
-        SmallTitle(text = s[Str.RangeSlider])
+fun LazyListScope.rangeSliderSection() {
+    item(key = "rangeSlider") {
+        val s = LocalStrings.current
+        SmallTitle(text = "RangeSliderPreference")
         Card(
             modifier = Modifier
                 .padding(horizontal = 12.dp)
@@ -105,7 +185,7 @@ fun LazyListScope.sliderSection() {
                 value = rangeValue,
                 onValueChange = { rangeValue = it },
                 title = s[Str.Range],
-                valueText = "${(rangeValue.start * 100).toInt()}% - ${(rangeValue.endInclusive * 100).toInt()}%",
+                valueText = "${(rangeValue.start * 100).roundToInt()}% - ${(rangeValue.endInclusive * 100).roundToInt()}%",
                 insideMargin = PaddingValues(16.dp, 16.dp, 16.dp, 0.dp),
             )
             var rangeStepsValue by remember { mutableStateOf(2f..8f) }
@@ -113,7 +193,7 @@ fun LazyListScope.sliderSection() {
                 value = rangeStepsValue,
                 onValueChange = { rangeStepsValue = it },
                 title = s[Str.RangeWithKeyPoints],
-                valueText = "${rangeStepsValue.start.toInt()} - ${rangeStepsValue.endInclusive.toInt()}",
+                valueText = "${rangeStepsValue.start.roundToInt()} - ${rangeStepsValue.endInclusive.roundToInt()}",
                 valueRange = 0f..8f,
                 steps = 7,
                 hapticEffect = SliderDefaults.SliderHapticEffect.Step,
@@ -125,11 +205,11 @@ fun LazyListScope.sliderSection() {
                 value = customRangeValue,
                 onValueChange = { customRangeValue = it },
                 title = s[Str.CustomRangePoints],
-                valueText = "${customRangeValue.start.toInt()}% - ${customRangeValue.endInclusive.toInt()}%",
+                valueText = "${customRangeValue.start.roundToInt()}% - ${customRangeValue.endInclusive.roundToInt()}%",
                 valueRange = 0f..100f,
                 showKeyPoints = true,
                 hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                keyPoints = listOf(0f, 20f, 40f, 60f, 80f, 100f),
+                keyPoints = CustomRangeKeyPoints,
                 insideMargin = PaddingValues(16.dp, 16.dp, 16.dp, 0.dp),
             )
             var disabledRangeValue by remember { mutableStateOf(0.3f..0.7f) }
@@ -137,12 +217,16 @@ fun LazyListScope.sliderSection() {
                 value = disabledRangeValue,
                 onValueChange = {},
                 title = s[Str.Disabled],
-                valueText = "${(disabledRangeValue.start * 100).toInt()}% - ${(disabledRangeValue.endInclusive * 100).toInt()}%",
+                valueText = "${(disabledRangeValue.start * 100).roundToInt()}% - ${(disabledRangeValue.endInclusive * 100).roundToInt()}%",
                 enabled = false,
             )
         }
+    }
+}
 
-        // VerticalSlider
+fun LazyListScope.verticalSliderSection() {
+    item(key = "verticalSlider") {
+        val s = LocalStrings.current
         SmallTitle(text = s[Str.VerticalSlider])
         Card(
             modifier = Modifier
@@ -168,7 +252,7 @@ fun LazyListScope.sliderSection() {
                         modifier = Modifier.size(25.dp, 160.dp),
                     )
                     Text(
-                        text = s.format(Str.VerticalNormal, "${(verticalValue1 * 100).toInt()}%"),
+                        text = s.format(Str.VerticalNormal, "${(verticalValue1 * 100).roundToInt()}%"),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -188,7 +272,7 @@ fun LazyListScope.sliderSection() {
                         modifier = Modifier.size(25.dp, 160.dp),
                     )
                     Text(
-                        text = s.format(Str.VerticalSteps, "${verticalValue2.toInt()}/6"),
+                        text = s.format(Str.VerticalSteps, "${verticalValue2.roundToInt()}/6"),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -209,7 +293,7 @@ fun LazyListScope.sliderSection() {
                         modifier = Modifier.size(25.dp, 160.dp),
                     )
                     Text(
-                        text = s.format(Str.VerticalPoints, "${verticalValue3.toInt()}/6"),
+                        text = s.format(Str.VerticalPoints, "${verticalValue3.roundToInt()}/6"),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -226,11 +310,11 @@ fun LazyListScope.sliderSection() {
                         valueRange = 0f..100f,
                         showKeyPoints = true,
                         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                        keyPoints = listOf(0f, 25f, 50f, 75f, 100f),
+                        keyPoints = CustomKeyPoints,
                         modifier = Modifier.size(25.dp, 160.dp),
                     )
                     Text(
-                        text = s.format(Str.VerticalCustom, "${verticalValue4.toInt()}%"),
+                        text = s.format(Str.VerticalCustom, "${verticalValue4.roundToInt()}%"),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
@@ -248,7 +332,7 @@ fun LazyListScope.sliderSection() {
                         modifier = Modifier.size(25.dp, 160.dp),
                     )
                     Text(
-                        text = s.format(Str.VerticalDisabled, "${(disabledVerticalValue * 100).toInt()}%"),
+                        text = s.format(Str.VerticalDisabled, "${(disabledVerticalValue * 100).roundToInt()}%"),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),

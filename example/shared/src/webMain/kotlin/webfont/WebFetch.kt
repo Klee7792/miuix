@@ -6,14 +6,13 @@ package webfont
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.js.ExperimentalWasmJsInterop
 
 @OptIn(ExperimentalWasmJsInterop::class)
 @JsFun(
     """
         function fetchTextJs(url, onOk, onErr) {
-            fetch(url, { credentials: 'omit' })
+            var sig = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined;
+            fetch(url, { credentials: 'omit', signal: sig })
                 .then(function (r) {
                     if (!r.ok) { onErr('http ' + r.status); return null; }
                     return r.text();
@@ -33,7 +32,8 @@ private external fun fetchTextJs(
 @JsFun(
     """
         function fetchBytesAsBase64Js(url, onOk, onErr) {
-            fetch(url, { credentials: 'omit' })
+            var sig = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined;
+            fetch(url, { credentials: 'omit', signal: sig })
                 .then(function (r) {
                     if (!r.ok) { onErr('http ' + r.status); return null; }
                     return r.arrayBuffer();
@@ -96,7 +96,6 @@ internal suspend fun fetchTextOrNull(url: String): String? = suspendCancellableC
     )
 }
 
-@OptIn(ExperimentalEncodingApi::class)
 internal suspend fun fetchBytesOrNull(url: String): ByteArray? = suspendCancellableCoroutine { cont ->
     fetchBytesAsBase64Js(
         url,

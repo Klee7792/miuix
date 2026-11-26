@@ -3,9 +3,6 @@
 
 package component
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -19,17 +16,13 @@ import i18n.LocalStrings
 import i18n.Str
 import top.yukonga.miuix.kmp.basic.BreadcrumbBar
 import top.yukonga.miuix.kmp.basic.BreadcrumbItem
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.joinToPath
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 fun LazyListScope.breadcrumbBarSection() {
     item(key = "breadcrumbBar") {
         val s = LocalStrings.current
         SmallTitle(text = s[Str.BreadcrumbBar])
-        val items = remember(s) {
+        val items = remember {
             listOf(
                 BreadcrumbItem(
                     path = "/storage/emulated/0",
@@ -52,35 +45,14 @@ fun LazyListScope.breadcrumbBarSection() {
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 12.dp),
         )
-        Card(
+        BreadcrumbBar(
+            items = items,
+            onItemClick = {},
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 12.dp),
-            insideMargin = PaddingValues(16.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                BreadcrumbBar(
-                    items = items,
-                    onItemClick = { index -> highlightIndex = index },
-                    highlightIndex = highlightIndex,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = s.format(Str.FullPath, items.joinToPath()),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Text(
-                    text = s.format(Str.CurrentPath, items.subList(0, highlightIndex + 1).joinToPath()),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                BreadcrumbBar(
-                    items = items,
-                    onItemClick = {},
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = false,
-                )
-            }
-        }
+            enabled = false,
+        )
     }
 }

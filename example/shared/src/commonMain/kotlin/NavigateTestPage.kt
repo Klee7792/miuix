@@ -7,22 +7,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import component.BackNavigationIcon
+import component.navigationExpansionSection
 import i18n.LocalStrings
 import i18n.Str
 import navigation.Route
@@ -34,10 +33,12 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import utils.AdaptiveTopAppBar
@@ -50,6 +51,7 @@ import kotlin.random.Random
 fun NavTestPage(
     index: Int,
     padding: PaddingValues,
+    route: Route,
 ) {
     val s = LocalStrings.current
     val appState = LocalAppState.current
@@ -68,10 +70,12 @@ fun NavTestPage(
     val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
     val topAppBarScrollBehavior = MiuixScrollBehavior()
     val navigator = LocalNavigator.current
+    val nextRouteId = rememberSaveable(route) { Random.nextLong().toString() }
+    val nextRoute = remember(nextRouteId) { Route.Navigation(nextRouteId) }
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop, blurActive, topAppBarScrollBehavior) {
+            BlurredBar(backdrop, blurActive) {
                 AdaptiveTopAppBar(
                     title = s.format(Str.NavigateTestTitle, index),
                     showTopAppBar = appState.showTopAppBar,
@@ -80,7 +84,7 @@ fun NavTestPage(
                     color = barColor,
                     navigationIcon = {
                         BackNavigationIcon(
-                            onClick = { navigator.pop() },
+                            onClick = { if (navigator.current() == route) navigator.pop() },
                         )
                     },
                 )
@@ -91,9 +95,6 @@ fun NavTestPage(
         val contentPadding = pageContentPadding(
             innerPadding,
             padding,
-            true,
-            extraStart = if (isWideScreen) 0.dp else WindowInsets.displayCutout.asPaddingValues().calculateLeftPadding(LayoutDirection.Ltr),
-            extraEnd = WindowInsets.displayCutout.asPaddingValues().calculateRightPadding(LayoutDirection.Ltr),
             extraBottom = 12.dp,
         )
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
@@ -104,6 +105,7 @@ fun NavTestPage(
                     appState.showTopAppBar,
                     topAppBarScrollBehavior,
                 ),
+                overscrollEffect = null,
                 contentPadding = contentPadding,
             ) {
                 item(key = "nav_continuous") {
@@ -114,7 +116,8 @@ fun NavTestPage(
                             ArrowPreference(
                                 title = s[Str.PushAnotherNavigationPage],
                                 summary = s[Str.SinglePushAnimatedTopNN1],
-                                onClick = { navigator.push(Route.Navigation(Random.nextLong().toString())) },
+                                modifier = Modifier.navTransitionSource(nextRoute, containerColor = MiuixTheme.colorScheme.surfaceContainer, corners = NavTransitionCorners(16.dp, 16.dp, 0.dp, 0.dp), sourceKey = "pushNavigation"),
+                                onClick = { navigator.push(nextRoute) },
                             )
                             ArrowPreference(
                                 title = s[Str.PushThreePagesAtOnce],
@@ -128,18 +131,21 @@ fun NavTestPage(
                             ArrowPreference(
                                 title = s[Str.PopAllNavigationPages],
                                 summary = s[Str.ContinuousMultiPopBackToTheEntry],
-                                onClick = { navigator.popUntil { it !is Route.Navigation } },
+                                onClick = { navigator.popUntil { it !is Route.Navigation && it !is Route.ExpansionDetail } },
                             )
                         }
                     }
                 }
+                navigationExpansionSection(origin = route.toString())
                 item(key = "nav_gesture") {
                     Column {
                         SmallTitle(text = s[Str.GestureBack])
                         Card(modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
                             BasicComponent(
                                 title = s[Str.SwipeToGoBack],
-                                summary = s[Str.SwipeBackHint],
+                                summary = "Turn on \"Enable Swipe Back\" in Settings, then swipe a pushed page to " +
+                                    "pop it. Stack several pages with continuous push above and drag back through " +
+                                    "them; the gesture drives the same animatedTop spring.",
                             )
                         }
                     }
@@ -245,6 +251,7 @@ fun NavTestPage(
                 adapter = rememberScrollBarAdapter(lazyListState),
                 modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                 trackPadding = contentPadding,
+                topAppBarScrollBehavior = topAppBarScrollBehavior.takeIf { appState.showTopAppBar },
             )
         }
     }

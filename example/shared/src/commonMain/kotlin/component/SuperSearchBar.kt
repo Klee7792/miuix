@@ -3,7 +3,7 @@
 
 package component
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -23,15 +23,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,13 +62,13 @@ import i18n.LocalStrings
 import i18n.Str
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InputField
+import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.Search
-import top.yukonga.miuix.kmp.icon.basic.SearchCleanup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import utils.SearchStatus
+import utils.rememberAppSafePadding
 
 // Search Pager Composable
 @Composable
@@ -85,8 +83,8 @@ fun SearchStatus.SearchPager(
     collapsedCapsuleColor: Color? = null,
     result: LazyListScope.() -> Unit,
 ) {
-    val s = LocalStrings.current
     val searchStatus = this
+    val s = LocalStrings.current
     val onSearchStatusChangeUpdated = rememberUpdatedState(onSearchStatusChange)
     val searchStatusUpdated = rememberUpdatedState(searchStatus)
     val onCancelSearch = remember {
@@ -99,10 +97,10 @@ fun SearchStatus.SearchPager(
             )
         }
     }
-    val systemBarsPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+    val safePadding = rememberAppSafePadding()
     val topPadding by animateDpAsState(
         targetValue = if (searchStatus.shouldExpand()) {
-            systemBarsPadding + 12.dp
+            safePadding.calculateTopPadding() + 12.dp
         } else {
             max(offsetY, 0.dp)
         },
@@ -164,7 +162,7 @@ fun SearchStatus.SearchPager(
                     expandBar(searchStatus, onSearchStatusChange, searchBarTopPadding, capsuleColor)
                 }
             }
-            AnimatedVisibility(
+            CapturedAnimatedVisibility(
                 visible = searchStatus.isExpand() || searchStatus.isAnimatingExpand(),
                 enter = expandHorizontally() + slideInHorizontally(initialOffsetX = { it }),
                 exit = shrinkHorizontally() + slideOutHorizontally(targetOffsetX = { it }),
@@ -198,7 +196,7 @@ fun SearchStatus.SearchPager(
                 )
             }
         }
-        AnimatedVisibility(
+        CapturedAnimatedVisibility(
             visible = searchStatus.isExpand(),
             modifier = Modifier
                 .fillMaxSize()
@@ -213,12 +211,19 @@ fun SearchStatus.SearchPager(
 
                 SearchStatus.ResultStatus.LOAD -> {}
 
-                SearchStatus.ResultStatus.SHOW -> LazyColumn(
-                    Modifier
-                        .fillMaxSize()
-                        .overScrollVertical(),
-                ) {
-                    result()
+                SearchStatus.ResultStatus.SHOW -> {
+                    val resultListState = rememberLazyListState()
+                    LaunchedEffect(searchStatus.searchText) {
+                        if (resultListState.firstVisibleItemIndex != 0 || resultListState.firstVisibleItemScrollOffset != 0) {
+                            resultListState.scrollToItem(0)
+                        }
+                    }
+                    LazyColumn(
+                        state = resultListState,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        result()
+                    }
                 }
             }
         }
@@ -256,23 +261,17 @@ fun SearchBar(
             )
         },
         trailingIcon = {
-            AnimatedVisibility(
+            CapturedAnimatedVisibility(
                 searchStatus.searchText.isNotEmpty(),
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut(),
             ) {
-                Icon(
-                    imageVector = MiuixIcons.Basic.SearchCleanup,
-                    tint = MiuixTheme.colorScheme.onSurface,
-                    contentDescription = s[Str.Clean],
+                SearchClearButton(
+                    onClick = onClearSearch,
                     modifier = Modifier
                         .size(44.dp)
-                        .padding(start = 8.dp, end = 16.dp)
-                        .clickable(
-                            interactionSource = null,
-                            indication = null,
-                            onClick = onClearSearch,
-                        ),
+                        .padding(start = 8.dp, end = 16.dp),
+                    contentDescription = s[Str.Clean],
                 )
             }
         },

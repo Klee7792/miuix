@@ -28,8 +28,8 @@ fun LazyListScope.dropdownSection() {
         var windowDropdownOptionSelected by remember { mutableIntStateOf(0) }
         var overlayExpanded by remember { mutableStateOf(false) }
         var windowExpanded by remember { mutableStateOf(false) }
-        val dropdownOptions = remember(s) { listOf(s[Str.Option1], s[Str.Option2], s[Str.Option3], s[Str.Option4]) }
-        val dropdownLongOptions = remember(s) {
+        val dropdownOptions = remember { listOf(s[Str.Option1], s[Str.Option2], s[Str.Option3], s[Str.Option4]) }
+        val dropdownLongOptions = remember {
             listOf(
                 s[Str.Option1],
                 s[Str.LongOption2],
@@ -54,7 +54,6 @@ fun LazyListScope.dropdownSection() {
             overlayGroup1DropdownOptionSelected,
             overlayGroup2DropdownOptionSelected,
             overlayGroup3DropdownOptionSelected,
-            s,
         ) {
             listOf(
                 DropdownEntry(
@@ -99,7 +98,6 @@ fun LazyListScope.dropdownSection() {
             windowGroup1DropdownOptionSelected,
             windowGroup2DropdownOptionSelected,
             windowGroup3DropdownOptionSelected,
-            s,
         ) {
             listOf(
                 DropdownEntry(

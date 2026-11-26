@@ -4,6 +4,7 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
 plugins {
+    alias(libs.plugins.aboutLibraries)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.kotlinMultiplatform)
@@ -12,16 +13,6 @@ plugins {
 }
 
 kotlin {
-    js {
-        outputModuleName = "composeApp"
-        browser {
-            commonWebpackConfig {
-                outputFileName = "composeApp.js"
-            }
-        }
-        binaries.executable()
-    }
-
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         outputModuleName = "composeApp"
@@ -40,16 +31,24 @@ kotlin {
             }
         }
 
-        val webMain by creating {
-            dependsOn(commonMain.get())
-        }
+        val webMain =
+            create("webMain") {
+                dependsOn(commonMain.get())
+            }
 
         wasmJsMain {
             dependsOn(webMain)
         }
+    }
+}
 
-        jsMain {
-            dependsOn(webMain)
-        }
+compose.resources {
+    generateResClass = always
+}
+
+aboutLibraries {
+    export {
+        outputFile = file("src/commonMain/composeResources/files/aboutlibraries.json")
+        prettyPrint = true
     }
 }

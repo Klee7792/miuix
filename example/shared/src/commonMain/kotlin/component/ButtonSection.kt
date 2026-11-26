@@ -25,8 +25,8 @@ import top.yukonga.miuix.kmp.basic.TextButton
 fun LazyListScope.buttonSection() {
     item(key = "button") {
         val s = LocalStrings.current
-        var buttonText by remember(s) { mutableStateOf(s[Str.Cancel]) }
-        var submitButtonText by remember(s) { mutableStateOf(s[Str.Submit]) }
+        var buttonText by remember { mutableStateOf(s[Str.Cancel]) }
+        var submitButtonText by remember { mutableStateOf(s[Str.Submit]) }
         var clickCount by remember { mutableIntStateOf(0) }
         var submitClickCount by remember { mutableIntStateOf(0) }
 

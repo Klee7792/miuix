@@ -16,6 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,23 +66,25 @@ fun TextStylePage(
 
     val textStyles = MiuixTheme.textStyles
 
-    val styleEntries = remember(s, textStyles) {
-        listOf(
-            TextStyleEntry("title1", textStyles.title1, "32sp"),
-            TextStyleEntry("title2", textStyles.title2, "24sp"),
-            TextStyleEntry("title3", textStyles.title3, "20sp"),
-            TextStyleEntry("title4", textStyles.title4, "18sp"),
-            TextStyleEntry("headline1", textStyles.headline1, "17sp"),
-            TextStyleEntry("headline2", textStyles.headline2, "16sp"),
-            TextStyleEntry("subtitle", textStyles.subtitle, s[Str.TextStyleBoldSpec]),
-            TextStyleEntry("main", textStyles.main, "17sp"),
-            TextStyleEntry("paragraph", textStyles.paragraph, s[Str.TextStyleLineHeightSpec]),
-            TextStyleEntry("body1", textStyles.body1, "16sp"),
-            TextStyleEntry("body2", textStyles.body2, "14sp"),
-            TextStyleEntry("button", textStyles.button, "17sp"),
-            TextStyleEntry("footnote1", textStyles.footnote1, "13sp"),
-            TextStyleEntry("footnote2", textStyles.footnote2, "11sp"),
-        )
+    val styleEntries by remember(s, textStyles) {
+        derivedStateOf {
+            listOf(
+                TextStyleEntry("title1", textStyles.title1, "32sp"),
+                TextStyleEntry("title2", textStyles.title2, "24sp"),
+                TextStyleEntry("title3", textStyles.title3, "20sp"),
+                TextStyleEntry("title4", textStyles.title4, "18sp"),
+                TextStyleEntry("headline1", textStyles.headline1, "17sp"),
+                TextStyleEntry("headline2", textStyles.headline2, "16sp"),
+                TextStyleEntry("subtitle", textStyles.subtitle, s[Str.TextStyleBoldSpec]),
+                TextStyleEntry("main", textStyles.main, "17sp"),
+                TextStyleEntry("paragraph", textStyles.paragraph, s[Str.TextStyleLineHeightSpec]),
+                TextStyleEntry("body1", textStyles.body1, "16sp"),
+                TextStyleEntry("body2", textStyles.body2, "14sp"),
+                TextStyleEntry("button", textStyles.button, "17sp"),
+                TextStyleEntry("footnote1", textStyles.footnote1, "13sp"),
+                TextStyleEntry("footnote2", textStyles.footnote2, "11sp"),
+            )
+        }
     }
 
     val backdrop = rememberBlurBackdrop()
@@ -89,7 +93,7 @@ fun TextStylePage(
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop, blurActive, topAppBarScrollBehavior) {
+            BlurredBar(backdrop, blurActive) {
                 AdaptiveTopAppBar(
                     title = s[Str.TextStyle2],
                     showTopAppBar = appState.showTopAppBar,
@@ -101,7 +105,7 @@ fun TextStylePage(
         },
     ) { innerPadding ->
         val lazyListState = rememberLazyListState()
-        val contentPadding = pageContentPadding(innerPadding, padding, isWideScreen)
+        val contentPadding = pageContentPadding(innerPadding, padding)
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             LazyColumn(
                 state = lazyListState,
@@ -110,12 +114,13 @@ fun TextStylePage(
                     appState.showTopAppBar,
                     topAppBarScrollBehavior,
                 ),
+                overscrollEffect = null,
                 contentPadding = contentPadding,
             ) {
-                item(key = "title_header") {
+                item(key = "title_header", contentType = "header") {
                     SmallTitle(s[Str.TitleStyles])
                 }
-                item(key = "title_card") {
+                item(key = "title_card", contentType = "card") {
                     Card(
                         modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
                         colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
@@ -130,10 +135,10 @@ fun TextStylePage(
                         }
                     }
                 }
-                item(key = "headline_header") {
+                item(key = "headline_header", contentType = "header") {
                     SmallTitle(s[Str.HeadlineStyles])
                 }
-                item(key = "headline_card") {
+                item(key = "headline_card", contentType = "card") {
                     Card(
                         modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
                         colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
@@ -148,10 +153,10 @@ fun TextStylePage(
                         }
                     }
                 }
-                item(key = "body_header") {
+                item(key = "body_header", contentType = "header") {
                     SmallTitle(s[Str.BodyStyles])
                 }
-                item(key = "body_card") {
+                item(key = "body_card", contentType = "card") {
                     Card(
                         modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
                         colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
@@ -166,10 +171,10 @@ fun TextStylePage(
                         }
                     }
                 }
-                item(key = "footnote_header") {
+                item(key = "footnote_header", contentType = "header") {
                     SmallTitle(s[Str.FootnoteStyles])
                 }
-                item(key = "footnote_card") {
+                item(key = "footnote_card", contentType = "card") {
                     Card(
                         modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
                         colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
@@ -184,10 +189,10 @@ fun TextStylePage(
                         }
                     }
                 }
-                item(key = "all_header") {
+                item(key = "all_header", contentType = "header") {
                     SmallTitle(s[Str.AllStylesOverview])
                 }
-                item(key = "all_card") {
+                item(key = "all_card", contentType = "card") {
                     Card(
                         modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
                         colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surfaceContainer),
@@ -207,6 +212,7 @@ fun TextStylePage(
                 adapter = rememberScrollBarAdapter(lazyListState),
                 modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
                 trackPadding = contentPadding,
+                topAppBarScrollBehavior = topAppBarScrollBehavior.takeIf { appState.showTopAppBar },
             )
         }
     }

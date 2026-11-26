@@ -531,4 +531,18 @@ enum class Str(val en: String, val zh: String) {
     NumberPicker("NumberPicker", "数字选择器"),
     ProgressIndicator("ProgressIndicator", "进度指示器"),
     SearchBar("SearchBar", "搜索栏"),
+
+    // ---- ThemeSettingsPage.kt (split out of SettingsPage upstream)
+    ThemeSettings("Theme Settings", "主题设置"),
+    LightMode("Light Mode", "浅色模式"),
+    DarkMode("Dark Mode", "深色模式"),
+    FollowSystem("Follow System", "跟随系统"),
+    DynamicColor("Dynamic Color", "动态取色"),
+    MonetDynamicColor("Monet Dynamic Color", "Monet 动态取色"),
+    AppearanceAndInteraction("Appearance & Interaction", "外观与交互"),
+    PredictiveBack("Predictive Back", "预测式返回"),
+    PredictiveBackHint("Enable predictive back gesture animation", "启用预测式返回手势动画"),
+    GlobalScale("Global Scale", "全局缩放"),
+    DensityScaleHint("Adjust overall UI density scale", "调整整体界面密度"),
+    Cmf("Cmf", "Cmf"),
 }

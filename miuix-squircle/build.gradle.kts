@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.androidKotlinMultiplatformLibrary)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.dokka)
     alias(libs.plugins.kotlinMultiplatform)
     id("module.kotlin-jvm-toolchain")
     id("module.publication")
@@ -25,17 +26,23 @@ miuixPublication {
  * under the JVM 65535-byte constant-pool entry limit). Re-runs when any input changes.
  */
 abstract class BakeSquircleSdfTask : DefaultTask() {
-    @get:Input abstract val control: Property<Float>
+    @get:Input
+    abstract val control: Property<Float>
 
-    @get:Input abstract val size: Property<Int>
+    @get:Input
+    abstract val size: Property<Int>
 
-    @get:Input abstract val halfRange: Property<Float>
+    @get:Input
+    abstract val halfRange: Property<Float>
 
-    @get:Input abstract val bezierSamples: Property<Int>
+    @get:Input
+    abstract val bezierSamples: Property<Int>
 
-    @get:Input abstract val packageName: Property<String>
+    @get:Input
+    abstract val packageName: Property<String>
 
-    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
 
     @TaskAction
     fun bake() {
@@ -77,8 +84,13 @@ abstract class BakeSquircleSdfTask : DefaultTask() {
                 }
                 appendLine("    )")
                 appendLine()
-                appendLine("    val bytes: ByteArray by lazy(LazyThreadSafetyMode.PUBLICATION) {")
-                appendLine("        Base64.decode(CHUNKS.joinToString(\"\"))")
+                appendLine("    fun decodeBytes(): ByteArray {")
+                appendLine("        val out = ByteArray(SIZE * SIZE)")
+                appendLine("        var offset = 0")
+                appendLine("        for (chunk in CHUNKS) {")
+                appendLine("            offset += Base64.decodeIntoByteArray(chunk, out, offset)")
+                appendLine("        }")
+                appendLine("        return out")
                 appendLine("    }")
                 appendLine("}")
             }
@@ -147,15 +159,16 @@ abstract class BakeSquircleSdfTask : DefaultTask() {
     }
 }
 
-val bakeSquircleSdf by tasks.registering(BakeSquircleSdfTask::class) {
-    description = "bakeSquircleSdf"
-    control.set(0.643f)
-    size.set(512)
-    halfRange.set(0.125f)
-    bezierSamples.set(64)
-    packageName.set("top.yukonga.miuix.kmp.squircle.internal")
-    outputDir.set(layout.buildDirectory.dir("generated/baked-sdf"))
-}
+val bakeSquircleSdf =
+    tasks.register<BakeSquircleSdfTask>("bakeSquircleSdf") {
+        description = "bakeSquircleSdf"
+        control.set(0.643f)
+        size.set(512)
+        halfRange.set(0.125f)
+        bezierSamples.set(64)
+        packageName.set("top.yukonga.miuix.kmp.squircle.internal")
+        outputDir.set(layout.buildDirectory.dir("generated/baked-sdf"))
+    }
 
 kotlin {
     withSourcesJar(true)
@@ -170,6 +183,7 @@ kotlin {
         }
         minSdk = BuildConfig.MIN_SDK
         namespace = "${BuildConfig.LIBRARY_ID}.squircle"
+        withHostTest {}
     }
 
     jvm("desktop")
@@ -190,10 +204,20 @@ kotlin {
     applyMiuixSourceSetHierarchy()
 
     sourceSets {
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+
+        named("desktopTest") {
+            dependencies {
+                implementation(libs.jetbrains.compose.ui.test)
+            }
+        }
+
         commonMain {
             kotlin.srcDir(bakeSquircleSdf)
             dependencies {
-                api(projects.miuixShader)
+                api(projects.miuixMaterial)
                 implementation(libs.jetbrains.compose.foundation)
             }
         }

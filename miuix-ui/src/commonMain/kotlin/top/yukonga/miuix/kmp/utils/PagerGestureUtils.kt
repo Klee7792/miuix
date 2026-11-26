@@ -1,63 +1,65 @@
 // Copyright 2026, compose-miuix-ui contributors
 // SPDX-License-Identifier: Apache-2.0
 
+@file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
+
 package top.yukonga.miuix.kmp.utils
 
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.DragEvent
+import androidx.compose.foundation.gestures.DragGestureNode
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollScope
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.nestedScrollModifierNode
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
-import androidx.compose.ui.node.SemanticsModifierNode
+import androidx.compose.ui.node.TraversableNode.Companion.TraverseDescendantsAction
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.requireDensity
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.node.traverseDescendants
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.SemanticsPropertyReceiver
-import androidx.compose.ui.semantics.pageLeft
-import androidx.compose.ui.semantics.pageRight
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastAll
+import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.util.fastFirstOrNull
+import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastRoundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.roundToInt
-import kotlin.math.sign
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Horizontal pager behavior when a child scrollable is flinging or overscrolling.
@@ -69,12 +71,7 @@ enum class PagerInterceptionMode(val title: String) {
     /**
      * Lets horizontal swipes interrupt page transitions and child scrolling.
      */
-    CrossAxisInterceptor("Cross-Axis"),
-
-    /**
-     * While a child is flinging, the first horizontal swipe stops it without paging.
-     */
-    TapToHalt("iOS-like"),
+    CrossAxis("Cross-Axis"),
 }
 
 /**
@@ -125,362 +122,56 @@ private suspend fun PagerState.animateToPage(
 /**
  * Leaves vertical scroll and velocity to page content, including between pages.
  *
- * Use as [HorizontalPager]'s pageNestedScrollConnection with [horizontalPagerSwipeOverride].
+ * Use as [HorizontalPager]'s pageNestedScrollConnection with [Modifier.pagerGestureOverride].
  */
 object PagerGestureNestedScrollConnection : NestedScrollConnection {
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = Velocity(available.x, 0f)
 }
 
 /**
- * Drives horizontal drag and settling in one [PagerState.scroll] mutation.
- * New touches take over at the displayed position; vertical gestures stay with children.
- *
- * Set [HorizontalPager]'s userScrollEnabled to false and its pageNestedScrollConnection to
- * [PagerGestureNestedScrollConnection] while enabled to prevent competing gesture recognition.
- */
-fun Modifier.horizontalPagerSwipeOverride(
-    pagerState: PagerState,
-    enabled: Boolean = true,
-    onIntercepted: (() -> Unit)? = null,
-): Modifier = if (!enabled) this else then(PagerSwipeElement(pagerState, onIntercepted))
-
-private data class PagerSwipeElement(
-    val pagerState: PagerState,
-    val onIntercepted: (() -> Unit)?,
-) : ModifierNodeElement<PagerSwipeNode>() {
-    override fun create(): PagerSwipeNode = PagerSwipeNode(pagerState, onIntercepted)
-
-    override fun update(node: PagerSwipeNode) {
-        node.update(pagerState, onIntercepted)
-    }
-
-    override fun InspectorInfo.inspectableProperties() {
-        name = "horizontalPagerSwipeOverride"
-        properties["pagerState"] = pagerState
-    }
-}
-
-private sealed interface PagerDragEvent {
-    data class Delta(val value: Float) : PagerDragEvent
-    data class End(val velocity: Float) : PagerDragEvent
-}
-
-private class PagerSwipeNode(
-    var pagerState: PagerState,
-    var onIntercepted: (() -> Unit)?,
-) : DelegatingNode(),
-    CompositionLocalConsumerModifierNode,
-    SemanticsModifierNode,
-    PointerInputModifierNode {
-    private var motionJob: Job? = null
-    private var nonTouchEvents: Channel<PagerDragEvent>? = null
-    private var wheelEndJob: Job? = null
-    private val pointerNode = delegate(
-        SuspendingPointerInputModifierNode {
-            val velocityTracker = VelocityTracker()
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val state = pagerState
-                val scrollSign = scrollSign()
-                finishNonTouchInput()
-                val events = startMotion(state)
-
-                var pointerId = down.id
-                var accumulated = Offset.Zero
-                var dragging = false
-                var ended = false
-                velocityTracker.resetTracking()
-                velocityTracker.addPointerInputChange(down)
-                try {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.fastFirstOrNull { it.id == pointerId } ?: break
-                        if (change.isConsumed) break
-                        if (!change.pressed) {
-                            val replacement = event.changes.fastFirstOrNull { it.pressed }
-                            if (replacement != null) {
-                                pointerId = replacement.id
-                                velocityTracker.resetTracking()
-                                velocityTracker.addPointerInputChange(replacement)
-                                continue
-                            }
-                            velocityTracker.addPointerInputChange(change)
-                            val velocity = if (dragging) {
-                                change.consume()
-                                velocityTracker.calculateVelocity(
-                                    Velocity(viewConfiguration.maximumFlingVelocity, viewConfiguration.maximumFlingVelocity),
-                                ).x * scrollSign
-                            } else {
-                                0f
-                            }
-                            events.trySend(PagerDragEvent.End(velocity))
-                            ended = true
-                            break
-                        }
-
-                        velocityTracker.addPointerInputChange(change)
-                        val delta = change.position - change.previousPosition
-                        accumulated += delta
-                        if (!dragging) {
-                            val x = abs(accumulated.x)
-                            val y = abs(accumulated.y)
-                            if (x > viewConfiguration.touchSlop && x > y) {
-                                dragging = true
-                                onIntercepted?.invoke()
-                                change.consume()
-                                // Keep the first drag frame's movement beyond slop.
-                                val overSlop = accumulated.x - sign(accumulated.x) * viewConfiguration.touchSlop
-                                events.trySend(PagerDragEvent.Delta(overSlop * scrollSign))
-                            } else if (y > viewConfiguration.touchSlop) {
-                                // Yield to the child; finally settles the pager.
-                                break
-                            }
-                        } else {
-                            change.consume()
-                            events.trySend(PagerDragEvent.Delta(delta.x * scrollSign))
-                        }
-                    }
-                } finally {
-                    if (!ended) events.trySend(PagerDragEvent.End(0f))
-                    events.close()
-                }
-            }
-        },
-    )
-
-    private fun scrollSign(): Float = if (
-        (currentValueOf(LocalLayoutDirection) == LayoutDirection.Rtl) xor pagerState.layoutInfo.reverseLayout
-    ) {
-        1f
-    } else {
-        -1f
-    }
-
-    private fun startMotion(state: PagerState = pagerState): Channel<PagerDragEvent> {
-        val minimumVelocity = with(currentValueOf(LocalDensity)) { 400.dp.toPx() }
-        val events = Channel<PagerDragEvent>(Channel.UNLIMITED)
-        motionJob?.cancel()
-        motionJob = coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                state.scroll(MutatePriority.UserInput) {
-                    // Keep drag and settling under one mutation so new input cancels them together.
-                    for (event in events) {
-                        when (event) {
-                            is PagerDragEvent.Delta -> scrollBy(event.value)
-
-                            is PagerDragEvent.End -> {
-                                val position = state.currentPage + state.currentPageOffsetFraction
-                                val target = when {
-                                    event.velocity > minimumVelocity -> ceil(position).toInt()
-                                    event.velocity < -minimumVelocity -> floor(position).toInt()
-                                    else -> position.roundToInt()
-                                }
-                                state.animateToPage(this, target, event.velocity)
-                                break
-                            }
-                        }
-                    }
-                }
-            } finally {
-                events.cancel()
-            }
-        }
-        return events
-    }
-
-    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
-        pointerNode.onPointerEvent(pointerEvent, pass, bounds)
-        if (pass != PointerEventPass.Main) return
-        // Handle wheel/trackpad input after children, since native pager input is disabled.
-        val isWheel = pointerEvent.type == PointerEventType.Scroll
-        val isPan = pointerEvent.type == PointerEventType.PanMove
-        if (pointerEvent.type == PointerEventType.PanEnd) {
-            finishNonTouchInput()
-            return
-        }
-        if (!isWheel && !isPan) return
-        var delta = Offset.Zero
-        for (change in pointerEvent.changes) {
-            if (change.isConsumed) return
-            delta += if (isWheel) change.scrollDelta else change.panOffset
-        }
-        if (delta.x == 0f || abs(delta.x) <= abs(delta.y)) return
-        val scale = if (isWheel) with(currentValueOf(LocalDensity)) { 48.dp.toPx() } else 1f
-        val events = if (motionJob?.isActive == true) nonTouchEvents else null
-        val activeEvents = events ?: startMotion().also { nonTouchEvents = it }
-        activeEvents.trySend(PagerDragEvent.Delta(-delta.x * scale * scrollSign()))
-        pointerEvent.changes.forEach { it.consume() }
-        if (isWheel) {
-            wheelEndJob?.cancel()
-            wheelEndJob = coroutineScope.launch {
-                delay(120.milliseconds)
-                finishNonTouchInput()
-            }
-        }
-    }
-
-    override fun onCancelPointerInput() {
-        pointerNode.onCancelPointerInput()
-        finishNonTouchInput()
-    }
-
-    private fun finishNonTouchInput() {
-        wheelEndJob?.cancel()
-        wheelEndJob = null
-        nonTouchEvents?.let {
-            it.trySend(PagerDragEvent.End(0f))
-            it.close()
-        }
-        nonTouchEvents = null
-    }
-
-    override fun onDetach() {
-        finishNonTouchInput()
-        motionJob?.cancel()
-        motionJob = null
-    }
-
-    override fun SemanticsPropertyReceiver.applySemantics() {
-        pageLeft { navigateBy(scrollSign().toInt()) }
-        pageRight { navigateBy(-scrollSign().toInt()) }
-    }
-
-    private fun navigateBy(pages: Int): Boolean {
-        val target = pagerState.currentPage + pages
-        if (target !in 0 until pagerState.pageCount) return false
-        finishNonTouchInput()
-        motionJob?.cancel()
-        motionJob = coroutineScope.launch { pagerState.springAnimateToPage(target) }
-        return true
-    }
-
-    fun update(state: PagerState, onIntercepted: (() -> Unit)?) {
-        this.onIntercepted = onIntercepted
-        if (pagerState != state) {
-            finishNonTouchInput()
-            motionJob?.cancel()
-            pagerState = state
-            pointerNode.resetPointerInputHandler()
-        }
-    }
-}
-
-/**
- * Tracks child vertical flings and coordinates [PagerInterceptionMode.TapToHalt] requests.
- */
-class PagerFlingTrackerConnection : NestedScrollConnection {
-    var isChildFlinging by mutableStateOf(false)
-        internal set
-
-    var haltFling by mutableStateOf(false)
-        internal set
-
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (source == NestedScrollSource.UserInput && available.y != 0f) {
-            // A new drag supersedes the pending halt.
-            haltFling = false
-            isChildFlinging = false
-        } else if (source == NestedScrollSource.SideEffect && available.y != 0f && isChildFlinging && haltFling) {
-            isChildFlinging = false
-            // Cancel the fling; consuming its delta would only hide a frame.
-            throw CancellationException("Child fling halted by pager gesture")
-        }
-        return Offset.Zero
-    }
-
-    override suspend fun onPreFling(available: Velocity): Velocity {
-        // The pending halt applies only to the previous fling.
-        haltFling = false
-        isChildFlinging = available.y != 0f
-        return Velocity.Zero
-    }
-
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        // Keep halted momentum from reaching an ancestor.
-        val haltedVelocity = if (haltFling) Velocity(0f, available.y) else Velocity.Zero
-        isChildFlinging = false
-        haltFling = false
-        return haltedVelocity
-    }
-}
-
-/**
- * Requests a child fling halt on touch down and consumes that gesture's horizontal drag.
- * When no child fling is active, leaves horizontal swipes to the native pager.
- */
-fun Modifier.iosStyleMomentumHalt(
-    flingTracker: PagerFlingTrackerConnection,
-    enabled: Boolean = true,
-    onHalted: (() -> Unit)? = null,
-): Modifier = if (!enabled) {
-    this
-} else {
-    this.nestedScroll(flingTracker).pointerInput(flingTracker, enabled, onHalted) {
-        val touchSlop = viewConfiguration.touchSlop
-
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val downPos = down.position
-            val hadMomentum = flingTracker.isChildFlinging
-            if (!hadMomentum) {
-                return@awaitEachGesture
-            }
-
-            flingTracker.haltFling = true
-            onHalted?.invoke()
-            var isHalting = false
-
-            while (true) {
-                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
-                val change = event.changes.fastFirstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) break
-
-                val totalDx = abs(change.position.x - downPos.x)
-                val totalDy = abs(change.position.y - downPos.y)
-
-                if (!isHalting && totalDx > touchSlop && totalDx > totalDy * 2f) {
-                    isHalting = true
-                }
-
-                if (isHalting) {
-                    change.consume()
-                } else if (totalDy > touchSlop && totalDy > totalDx) {
-                    flingTracker.haltFling = false
-                    break
-                }
-            }
-        }
-    }
-}
-
-/**
  * Applies [mode] to a [HorizontalPager].
  *
- * For Cross-Axis mode, configure the pager as documented in [horizontalPagerSwipeOverride].
- * [flingTracker] is required for [PagerInterceptionMode.TapToHalt].
+ * A Cross-Axis pager replaces the pager's own touch scrolling with the recognizer this modifier
+ * installs, so it has to be configured like this:
+ *
+ * ```kotlin
+ * val flingBehavior = PagerDefaults.flingBehavior(pagerState, snapAnimationSpec = PagerNavigationSpringSpec)
+ * HorizontalPager(
+ *     state = pagerState,
+ *     modifier = Modifier.pagerGestureOverride(pagerState, flingBehavior),
+ *     userScrollEnabled = false,
+ *     flingBehavior = flingBehavior,
+ *     pageNestedScrollConnection = PagerGestureNestedScrollConnection,
+ * ) { page ->
+ *     LazyColumn(Modifier.fillMaxSize()) { ... }
+ * }
+ * ```
+ *
+ * With `userScrollEnabled = false` the pager keeps no touch recognizer of its own. This modifier
+ * then restores the input that is not touch: wheel, Shift+wheel and trackpad events, driven with
+ * the pager's own [flingBehavior] so the snapping matches a native pager.
+ * Rebound takeover supports Miuix overscroll modifiers and [MiuixOverscrollFactory]; other
+ * overscroll implementations use ordinary gesture arbitration after their fling completes.
+ *
+ * @param pagerState the pager being configured.
+ * @param flingBehavior the same [FlingBehavior] passed to [HorizontalPager].
+ * @param mode the interception mode; [PagerInterceptionMode.CrossAxis] is the default.
+ * @param enabled when false the modifier is a no-op.
+ * @param onTriggered called when the pager takes over an input.
  */
 fun Modifier.pagerGestureOverride(
     pagerState: PagerState,
-    mode: PagerInterceptionMode = PagerInterceptionMode.CrossAxisInterceptor,
+    flingBehavior: FlingBehavior,
+    mode: PagerInterceptionMode = PagerInterceptionMode.CrossAxis,
     enabled: Boolean = true,
-    flingTracker: PagerFlingTrackerConnection? = null,
     onTriggered: (() -> Unit)? = null,
 ): Modifier = when (mode) {
-    PagerInterceptionMode.CrossAxisInterceptor -> horizontalPagerSwipeOverride(
-        pagerState = pagerState,
-        enabled = enabled,
-        onIntercepted = onTriggered,
-    )
-
-    PagerInterceptionMode.TapToHalt -> if (flingTracker != null) {
-        iosStyleMomentumHalt(
-            flingTracker = flingTracker,
-            enabled = enabled,
-            onHalted = onTriggered,
-        )
-    } else {
-        this
-    }
+    PagerInterceptionMode.CrossAxis ->
+        if (enabled) {
+            pagerNonTouchScroll(pagerState, flingBehavior).then(PagerPageGestureElement(pagerState, onTriggered))
+        } else {
+            this
+        }
 
     PagerInterceptionMode.Native -> this
 }
@@ -490,51 +181,461 @@ fun Modifier.pagerGestureOverride(
  */
 fun Modifier.pagerGestureOverride(
     pagerState: PagerState,
+    flingBehavior: FlingBehavior,
     mode: Int,
     enabled: Boolean = true,
-    flingTracker: PagerFlingTrackerConnection? = null,
     onTriggered: (() -> Unit)? = null,
 ): Modifier = pagerGestureOverride(
     pagerState = pagerState,
+    flingBehavior = flingBehavior,
     mode = PagerInterceptionMode.entries.getOrElse(mode) { PagerInterceptionMode.Native },
     enabled = enabled,
-    flingTracker = flingTracker,
     onTriggered = onTriggered,
 )
 
+private data class PagerPageGestureElement(
+    val pagerState: PagerState,
+    val onIntercepted: (() -> Unit)?,
+) : ModifierNodeElement<PagerPageGestureNode>() {
+    override fun create(): PagerPageGestureNode = PagerPageGestureNode(pagerState, onIntercepted)
+
+    override fun update(node: PagerPageGestureNode) {
+        node.update(pagerState, onIntercepted)
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "pagerGestureOverride"
+        properties["pagerState"] = pagerState
+    }
+}
+
+/** Arbitrates page drags and horizontal takeover while a child is moving. */
+private class PagerPageGestureNode(
+    private var pagerState: PagerState,
+    private var onIntercepted: (() -> Unit)?,
+) : DelegatingNode(),
+    CompositionLocalConsumerModifierNode,
+    PointerInputModifierNode {
+
+    private val motion = PagerPageMotion(pagerState, onIntercepted)
+    private val childMotion = PagerChildMotionConnection()
+
+    init {
+        motion.childMotion = childMotion
+        // Delegated rather than stored: the connection must join Compose's nested scroll tree.
+        delegate(nestedScrollModifierNode(childMotion, null))
+    }
+
+    // CompositionLocal reads and layout direction are only authoritative while attached.
+    override fun onAttach() {
+        motion.nodeScope = coroutineScope
+        refreshEnvironment()
+    }
+
+    override fun onDetach() {
+        motion.detach()
+        takeoverNode.reset()
+        childMotion.stop()
+    }
+
+    override fun onLayoutDirectionChange() = refreshEnvironment()
+
+    override fun onDensityChange() = refreshEnvironment()
+
+    private fun refreshEnvironment() {
+        if (!isAttached) return
+        motion.minimumVelocity = with(requireDensity()) { 400.dp.toPx() }
+        motion.touchSlop = currentValueOf(LocalViewConfiguration).touchSlop
+        motion.directionSign = if (
+            (currentValueOf(LocalLayoutDirection) == LayoutDirection.Rtl) xor
+            pagerState.layoutInfo.reverseLayout
+        ) {
+            1f
+        } else {
+            -1f
+        }
+    }
+
+    private fun childMotionAt(position: Offset): PagerChildMotion {
+        if (childMotion.direction == Orientation.Horizontal) return PagerChildMotion.Horizontal
+        val coordinates = requireLayoutCoordinates()
+        var vertical = childMotion.direction == Orientation.Vertical
+        var horizontal = false
+        traverseDescendants(OverscrollMotionNode.Key) { descendant ->
+            if (descendant is OverscrollMotionNode &&
+                coordinates.localBoundingBoxOf(descendant.requireLayoutCoordinates()).contains(position)
+            ) {
+                vertical = vertical || descendant.isVerticallyRebounding
+                horizontal = horizontal || descendant.isHorizontallyRebounding
+            }
+            if (horizontal) TraverseDescendantsAction.CancelTraversal else TraverseDescendantsAction.ContinueTraversal
+        }
+        return when {
+            horizontal -> PagerChildMotion.Horizontal
+            vertical -> PagerChildMotion.Vertical
+            else -> PagerChildMotion.Idle
+        }
+    }
+
+    private var dragNode = delegate(PagerPageDragNode(motion))
+    private val takeoverNode = delegate(PagerPageTakeoverNode(motion, childMotion, ::childMotionAt))
+
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pointerEvent.changes.fastAll { it.type == PointerType.Mouse }) {
+            return
+        }
+        if (pass == PointerEventPass.Initial && pointerEvent.changes.fastAny { it.changedToDownIgnoreConsumed() }) {
+            // reverseLayout is only authoritative after measurement.
+            refreshEnvironment()
+        }
+        // Takeover owns a whole pointer cycle; Foundation only sees the cycles it does not own.
+        val takeoverWasTrackingPointer = takeoverNode.isTrackingPointer
+        takeoverNode.prepareDown(pointerEvent, pass)
+        takeoverNode.onPointerEvent(pointerEvent, pass, bounds)
+        if (takeoverWasTrackingPointer != takeoverNode.isTrackingPointer) {
+            dragNode.onCancelPointerInput()
+        }
+        if (!takeoverWasTrackingPointer && !takeoverNode.isTrackingPointer) {
+            dragNode.onPointerEvent(pointerEvent, pass, bounds)
+        }
+    }
+
+    override fun onCancelPointerInput() {
+        takeoverNode.onCancelPointerInput()
+        dragNode.onCancelPointerInput()
+    }
+
+    fun update(state: PagerState, onIntercepted: (() -> Unit)?) {
+        if (pagerState !== state) {
+            // A queued stop from the old Foundation recognizer must never settle the new state.
+            motion.cancel()
+            takeoverNode.reset()
+            undelegate(dragNode)
+            pagerState = state
+            motion.update(state, onIntercepted)
+            dragNode = delegate(PagerPageDragNode(motion))
+            childMotion.stop()
+        } else {
+            motion.update(state, onIntercepted)
+        }
+        refreshEnvironment()
+    }
+}
+
+private enum class PagerChildMotion { Idle, Vertical, Horizontal }
+
 /**
- * Applies [mode] with a remembered [PagerFlingTrackerConnection].
- * See [horizontalPagerSwipeOverride] for Cross-Axis pager configuration.
+ * Takes a touch away from a child that is flinging or overscrolling.
+ *
+ * The child latched its own drag on the first down and keeps consuming it on
+ * [PointerEventPass.Main], where children run first, so only [PointerEventPass.Initial] can still
+ * take the gesture. Only motion the child already owns is taken over; a fresh gesture, including
+ * one on an incoming page mid-settle, is arbitrated on the Main pass.
  */
-@Composable
-fun Modifier.pagerGestureOverride(
-    pagerState: PagerState,
-    mode: PagerInterceptionMode = PagerInterceptionMode.CrossAxisInterceptor,
-    enabled: Boolean = true,
-    onTriggered: (() -> Unit)? = null,
-): Modifier {
-    val flingTracker = remember { PagerFlingTrackerConnection() }
-    return pagerGestureOverride(
-        pagerState = pagerState,
-        mode = mode,
-        enabled = enabled,
-        flingTracker = flingTracker,
-        onTriggered = onTriggered,
-    )
+private class PagerPageTakeoverNode(
+    private val motion: PagerPageMotion,
+    private val childMotion: PagerChildMotionConnection,
+    private val childMotionAt: (Offset) -> PagerChildMotion,
+) : Modifier.Node(),
+    PointerInputModifierNode {
+    private var pointerId: PointerId? = null
+    private var accumulated = Offset.Zero
+    private val velocityTracker = VelocityTracker()
+    private var takeOverOnDown = false
+    private var ignoreUntilAllUp = false
+    private var isHandlingPointer = false
+
+    val isTrackingPointer: Boolean
+        get() = pointerId != null || ignoreUntilAllUp
+
+    fun prepareDown(pointerEvent: PointerEvent, pass: PointerEventPass) {
+        if (pass != PointerEventPass.Initial || isTrackingPointer) return
+        val down = pointerEvent.changes.fastFirstOrNull {
+            it.changedToDownIgnoreConsumed() && !it.isConsumed && it.type != PointerType.Mouse
+        } ?: return
+        // Only owned motion is taken over; a fresh gesture stays with the child's Main-pass arbitration.
+        takeOverOnDown = childMotionAt(down.position) == PagerChildMotion.Vertical
+    }
+
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pass != PointerEventPass.Initial) return
+        if (ignoreUntilAllUp) {
+            ignoreUntilAllUp = pointerEvent.changes.fastAny { it.pressed }
+            return
+        }
+        // On Initial, ancestors run first: a consumed change is theirs, even mid-takeover.
+        if (pointerEvent.changes.fastAny { it.isConsumed }) {
+            onCancelPointerInput()
+            ignoreUntilAllUp = pointerEvent.changes.fastAny { it.pressed }
+            return
+        }
+        val tracked = pointerId
+        if (tracked == null) {
+            val down = pointerEvent.changes.fastFirstOrNull {
+                it.changedToDownIgnoreConsumed() && it.type != PointerType.Mouse
+            } ?: return
+            if (!takeOverOnDown) return
+            takeOverOnDown = false
+            pointerId = down.id
+            accumulated = Offset.Zero
+            velocityTracker.resetTracking()
+            velocityTracker.addPointerInputChange(down)
+            if (childMotion.isInMotion) motion.stopChildMotion()
+            return
+        }
+        val change = pointerEvent.changes.fastFirstOrNull { it.id == tracked } ?: return
+        velocityTracker.addPointerInputChange(change)
+        if (!change.pressed) {
+            val replacement = pointerEvent.changes.fastFirstOrNull { it.pressed && it.type != PointerType.Mouse }
+            if (replacement != null) {
+                pointerId = replacement.id
+                // Fingers have unrelated coordinates; neither slop nor velocity may include
+                // the jump between them. Preserve accumulated movement, but seed a new tracker.
+                velocityTracker.resetTracking()
+                velocityTracker.addPointerInputChange(replacement)
+                if (isHandlingPointer) pointerEvent.changes.fastForEach { it.consume() }
+                return
+            }
+            if (isHandlingPointer) {
+                pointerEvent.changes.fastForEach { it.consume() }
+                motion.finishTakeoverDrag(Velocity(velocityTracker.calculateVelocity().x, 0f))
+            }
+            reset()
+            return
+        }
+        val delta = change.position - change.previousPosition
+        if (!isHandlingPointer) {
+            accumulated += delta
+            val x = abs(accumulated.x)
+            val y = abs(accumulated.y)
+            if (x > motion.touchSlop && x > y) {
+                isHandlingPointer = true
+                motion.onDragStarted()
+                motion.stopChildMotion()
+                motion.startTakeoverDrag()
+                pointerEvent.changes.fastForEach { it.consume() }
+                val overSlop = accumulated.x - if (accumulated.x >= 0f) motion.touchSlop else -motion.touchSlop
+                motion.dragBy(overSlop)
+            } else if (y > motion.touchSlop && y > x) {
+                reset()
+                ignoreUntilAllUp = true
+                motion.stopChildMotion()
+            }
+            return
+        }
+        pointerEvent.changes.fastForEach { it.consume() }
+        motion.dragBy(delta.x)
+    }
+
+    fun reset() {
+        pointerId = null
+        isHandlingPointer = false
+        accumulated = Offset.Zero
+        takeOverOnDown = false
+        ignoreUntilAllUp = false
+        velocityTracker.resetTracking()
+    }
+
+    override fun onCancelPointerInput() {
+        if (isHandlingPointer) motion.finishTakeoverDrag(Velocity.Zero)
+        reset()
+    }
+}
+
+private class PagerPageDragNode(
+    private val motion: PagerPageMotion,
+) : DragGestureNode(
+    canDrag = { it != PointerType.Mouse },
+    enabled = true,
+    interactionSource = null,
+    orientation = Orientation.Horizontal,
+) {
+    private var gesture = -1L
+
+    override fun startDragImmediately(): Boolean = false
+
+    override fun onDragStarted(startedPosition: Offset) {
+        gesture = motion.onDragStarted()
+    }
+
+    override suspend fun drag(forEachDelta: suspend ((DragEvent.DragDelta) -> Unit) -> Unit) {
+        motion.drag(gesture, forEachDelta)
+    }
+
+    override fun onDragStopped(event: DragEvent.DragStopped) {
+        if (isAttached) motion.onDragStopped(gesture, event.velocity)
+    }
+}
+
+/** Tracks the nested fling; independent rebound jobs are queried on pointer down. */
+private class PagerChildMotionConnection : NestedScrollConnection {
+    var direction: Orientation? = null
+        private set
+
+    val isInMotion: Boolean
+        get() = direction != null
+
+    // Ignore cancelled child gestures until the next user scroll.
+    private var suppressMotionUntilUserScroll = false
+
+    fun stop() {
+        direction = null
+        suppressMotionUntilUserScroll = true
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput) {
+            direction = null
+            suppressMotionUntilUserScroll = false
+        }
+        return Offset.Zero
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (!suppressMotionUntilUserScroll) {
+            direction = when {
+                abs(available.y) > abs(available.x) -> Orientation.Vertical
+                available.x != 0f -> Orientation.Horizontal
+                else -> null
+            }
+        }
+        return Velocity.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        if (!suppressMotionUntilUserScroll) direction = null
+        return Velocity.Zero
+    }
 }
 
 /**
- * Accepts a stored mode ordinal; invalid values select [PagerInterceptionMode.Native].
+ * Drives one pager drag and its settling snap.
+ *
+ * The drag runs under `MutatePriority.UserInput` and the settle under `MutatePriority.Default`, the
+ * split a scrollable uses: a new touch cancels the settle, which only real user input interrupts.
  */
-@Composable
-fun Modifier.pagerGestureOverride(
-    pagerState: PagerState,
-    mode: Int,
-    enabled: Boolean = true,
-    onTriggered: (() -> Unit)? = null,
-): Modifier = pagerGestureOverride(
-    pagerState = pagerState,
-    mode = PagerInterceptionMode.entries.getOrElse(mode) { PagerInterceptionMode.Native },
-    enabled = enabled,
-    onTriggered = onTriggered,
-)
+private class PagerPageMotion(
+    private var pagerState: PagerState,
+    private var onIntercepted: (() -> Unit)?,
+) {
+    private var settleJob: Job? = null
+    private var takeoverJob: Job? = null
+    private var dragJob: Job? = null
+    private var takeoverChannel: Channel<Float>? = null
+    private var releaseVelocity = Velocity.Zero
+    private var generation = 0L
+    var childMotion: PagerChildMotionConnection? = null
+    var nodeScope: CoroutineScope? = null
+    var minimumVelocity: Float = 0f
+    var touchSlop: Float = 0f
+    var directionSign: Float = -1f
+
+    fun update(state: PagerState, intercepted: (() -> Unit)?) {
+        pagerState = state
+        onIntercepted = intercepted
+    }
+
+    fun cancel() {
+        generation++
+        settleJob?.cancel()
+        settleJob = null
+        takeoverChannel?.cancel()
+        takeoverChannel = null
+        takeoverJob?.cancel()
+        takeoverJob = null
+        dragJob?.cancel()
+        dragJob = null
+    }
+
+    fun detach() {
+        nodeScope = null
+        cancel()
+    }
+
+    fun onDragStarted(): Long {
+        cancel()
+        onIntercepted?.invoke()
+        return generation
+    }
+
+    fun stopChildMotion() {
+        childMotion?.stop()
+    }
+
+    /** One job owns both the mutation and its release, with no asynchronous join-to-snap gap. */
+    fun startTakeoverDrag() {
+        val scope = nodeScope ?: return
+        val state = pagerState
+        val sign = directionSign
+        val gesture = generation
+        val channel = Channel<Float>(Channel.UNLIMITED)
+        takeoverChannel = channel
+        takeoverJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                state.scroll(MutatePriority.UserInput) {
+                    for (delta in channel) scrollBy(delta * sign)
+                }
+                // Cancellation by another state mutation exits above, without snapping over it.
+                if (gesture == generation) settle(state, sign, releaseVelocity)
+            } finally {
+                channel.cancel()
+            }
+        }
+    }
+
+    fun dragBy(deltaX: Float) {
+        takeoverChannel?.trySend(deltaX)
+    }
+
+    /** Flushes the queued deltas, then the drag settles with [velocity]. */
+    fun finishTakeoverDrag(velocity: Velocity) {
+        val channel = takeoverChannel ?: return
+        releaseVelocity = velocity
+        takeoverChannel = null
+        settleJob = takeoverJob
+        takeoverJob = null
+        channel.close()
+    }
+
+    suspend fun drag(gesture: Long, forEachDelta: suspend ((DragEvent.DragDelta) -> Unit) -> Unit) = coroutineScope {
+        if (gesture != generation) return@coroutineScope
+        val state = pagerState
+        val sign = directionSign
+        val job = currentCoroutineContext()[Job]
+        dragJob = job
+        try {
+            state.scroll(MutatePriority.UserInput) {
+                forEachDelta { dragDelta -> scrollBy(dragDelta.delta.x * sign) }
+            }
+        } catch (cancelled: CancellationException) {
+            // DragStopped(Zero) also arrives for mutation cancellation; only a normal return snaps.
+            if (gesture == generation) generation++
+            throw cancelled
+        } finally {
+            if (dragJob === job) dragJob = null
+        }
+    }
+
+    fun onDragStopped(gesture: Long, velocity: Velocity) {
+        if (gesture != generation) return
+        val scope = nodeScope ?: return
+        val state = pagerState
+        val sign = directionSign
+        settleJob?.cancel()
+        settleJob = scope.launch(start = CoroutineStart.UNDISPATCHED) { settle(state, sign, velocity) }
+    }
+
+    private suspend fun settle(state: PagerState, sign: Float, velocity: Velocity) {
+        val minimum = minimumVelocity
+        state.scroll(MutatePriority.Default) {
+            val position = state.currentPage + state.currentPageOffsetFraction
+            val signedVelocity = velocity.x * sign
+            val target = when {
+                signedVelocity > minimum -> ceil(position).toInt()
+                signedVelocity < -minimum -> floor(position).toInt()
+                else -> position.fastRoundToInt()
+            }
+            state.animateToPage(this, target, signedVelocity)
+        }
+    }
+}

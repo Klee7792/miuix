@@ -29,7 +29,6 @@ import i18n.LocalStrings
 import i18n.Str
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.VerticalDivider
@@ -54,7 +53,6 @@ fun LazyListScope.dialogSection() {
         var showCenteredDialog by rememberSaveable { mutableStateOf(false) }
         var centeredDialogHoldDown by rememberSaveable { mutableStateOf(false) }
 
-        SmallTitle(text = s[Str.Dialog])
         Card(
             modifier = Modifier
                 .padding(horizontal = 12.dp)
@@ -109,28 +107,38 @@ fun LazyListScope.dialogSection() {
 
         OverlayDialogDemo(
             show = showOverlayDialog,
-            onDismissRequest = { showOverlayDialog = false },
-            onDismissFinished = { overlayDialogHoldDown = false },
+            onDismissRequest = {
+                showOverlayDialog = false
+                overlayDialogHoldDown = false
+            },
         )
         WindowDialogDemo(
             show = showWindowDialog,
-            onDismissRequest = { showWindowDialog = false },
-            onDismissFinished = { windowDialogHoldDown = false },
+            onDismissRequest = {
+                showWindowDialog = false
+                windowDialogHoldDown = false
+            },
         )
         WideSuperDialogDemo(
             show = showWideSuperDialog,
-            onDismissRequest = { showWideSuperDialog = false },
-            onDismissFinished = { wideSuperDialogHoldDown = false },
+            onDismissRequest = {
+                showWideSuperDialog = false
+                wideSuperDialogHoldDown = false
+            },
         )
         WideWindowDialogDemo(
             show = showWideWindowDialog,
-            onDismissRequest = { showWideWindowDialog = false },
-            onDismissFinished = { wideWindowDialogHoldDown = false },
+            onDismissRequest = {
+                showWideWindowDialog = false
+                wideWindowDialogHoldDown = false
+            },
         )
         CenteredOverlayDialogDemo(
             show = showCenteredDialog,
-            onDismissRequest = { showCenteredDialog = false },
-            onDismissFinished = { centeredDialogHoldDown = false },
+            onDismissRequest = {
+                showCenteredDialog = false
+                centeredDialogHoldDown = false
+            },
         )
     }
 }
@@ -139,7 +147,6 @@ fun LazyListScope.dialogSection() {
 private fun OverlayDialogDemo(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    onDismissFinished: () -> Unit,
 ) {
     val s = LocalStrings.current
     OverlayDialog(
@@ -147,7 +154,6 @@ private fun OverlayDialogDemo(
         title = s[Str.DialogO],
         summary = s[Str.ADialogComponentInsideMiuixPopupHost],
         onDismissRequest = onDismissRequest,
-        onDismissFinished = onDismissFinished,
         content = {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -173,7 +179,6 @@ private fun OverlayDialogDemo(
 private fun WindowDialogDemo(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    onDismissFinished: () -> Unit,
 ) {
     val s = LocalStrings.current
     WindowDialog(
@@ -181,7 +186,6 @@ private fun WindowDialogDemo(
         title = s[Str.DialogW],
         summary = s[Str.AWindowLevelDialogNoMiuixPopupHostRequired],
         onDismissRequest = onDismissRequest,
-        onDismissFinished = onDismissFinished,
         content = {
             val dismissState = LocalDismissState.current
             Row(
@@ -208,7 +212,6 @@ private fun WindowDialogDemo(
 private fun CenteredOverlayDialogDemo(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    onDismissFinished: () -> Unit,
 ) {
     val s = LocalStrings.current
     OverlayDialog(
@@ -217,7 +220,6 @@ private fun CenteredOverlayDialogDemo(
         summary = s[Str.LargeScreenTrueForcesTheCenteredPresentation],
         largeScreen = true,
         onDismissRequest = onDismissRequest,
-        onDismissFinished = onDismissFinished,
         content = {
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -243,7 +245,6 @@ private fun CenteredOverlayDialogDemo(
 private fun WideSuperDialogDemo(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    onDismissFinished: () -> Unit,
 ) {
     val s = LocalStrings.current
     val windowSize = LocalWindowInfo.current.containerDpSize
@@ -255,7 +256,6 @@ private fun WideSuperDialogDemo(
         summary = if (isLandscape) null else s[Str.RotateToLandscapeToSeeTheEffect],
         maxWidth = if (isLandscape) 560.dp else DialogDefaults.MaxWidth,
         onDismissRequest = onDismissRequest,
-        onDismissFinished = onDismissFinished,
         content = {
             WideDialogContent(isLandscape = isLandscape)
         },
@@ -266,7 +266,6 @@ private fun WideSuperDialogDemo(
 private fun WideWindowDialogDemo(
     show: Boolean,
     onDismissRequest: () -> Unit,
-    onDismissFinished: () -> Unit,
 ) {
     val s = LocalStrings.current
     val windowSize = LocalWindowInfo.current.containerDpSize
@@ -278,7 +277,6 @@ private fun WideWindowDialogDemo(
         summary = if (isLandscape) null else s[Str.RotateToLandscapeToSeeTheEffect],
         maxWidth = if (isLandscape) 560.dp else DialogDefaults.MaxWidth,
         onDismissRequest = onDismissRequest,
-        onDismissFinished = onDismissFinished,
         content = {
             WideDialogContent(isLandscape = isLandscape)
         },

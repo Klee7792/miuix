@@ -21,13 +21,13 @@ import top.yukonga.miuix.kmp.preference.RadioButtonPreference
 fun LazyListScope.radioButtonSection() {
     item(key = "radioButton") {
         val s = LocalStrings.current
-        SmallTitle(text = s[Str.RadioButton])
-        RadioButtonCardsDemo()
+        SmallTitle(text = "RadioButtonPreference")
         Card(
             modifier = Modifier
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 12.dp),
         ) {
+            RadioButtonCardsDemo()
             RadioButtonPreference(
                 title = s[Str.DisabledRadioButton],
                 summary = s[Str.ThisOptionIsUnavailable],
@@ -45,17 +45,11 @@ private fun RadioButtonCardsDemo() {
     var selectedIndex by remember { mutableIntStateOf(0) }
 
     listOf(s[Str.OptionA], s[Str.OptionB], s[Str.OptionC]).forEachIndexed { index, title ->
-        Card(
-            modifier = Modifier
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 12.dp),
-        ) {
-            RadioButtonPreference(
-                title = title,
-                summary = s.format(Str.SelectedState, selectedIndex == index),
-                selected = selectedIndex == index,
-                onClick = { selectedIndex = index },
-            )
-        }
+        RadioButtonPreference(
+            title = title,
+            summary = s.format(Str.SelectedState, selectedIndex == index),
+            selected = selectedIndex == index,
+            onClick = { selectedIndex = index },
+        )
     }
 }

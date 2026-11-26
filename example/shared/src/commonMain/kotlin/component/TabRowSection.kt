@@ -33,9 +33,8 @@ fun LazyListScope.tabRowSection() {
     item(key = "tabRow") {
         val s = LocalStrings.current
         SmallTitle(text = s[Str.TabRow])
-        val tabTexts = remember(s) { listOf(s[Str.Tab1], s[Str.Tab2], s[Str.Tab3]) }
-        val tabTexts1 =
-            remember(s) { listOf(s[Str.Tab1], s[Str.Tab2], s[Str.Tab3], s[Str.Tab4], s[Str.Tab5], s[Str.Tab6]) }
+        val tabTexts = remember { listOf(s[Str.Tab1], s[Str.Tab2], s[Str.Tab3]) }
+        val tabTexts1 = remember { listOf(s[Str.Tab1], s[Str.Tab2], s[Str.Tab3], s[Str.Tab4], s[Str.Tab5], s[Str.Tab6]) }
         var selectedTabIndex by remember { mutableIntStateOf(0) }
         val tabListState = rememberLazyListState()
         TabRow(

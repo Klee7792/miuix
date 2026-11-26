@@ -8,13 +8,14 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlexAlignItems
+import androidx.compose.foundation.layout.FlexBox
+import androidx.compose.foundation.layout.FlexJustifyContent
+import androidx.compose.foundation.layout.FlexWrap
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import i18n.LocalStrings
@@ -28,8 +29,8 @@ fun LazyListScope.progressIndicatorSection() {
     item(key = "progressIndicator") {
         val s = LocalStrings.current
         SmallTitle(text = s[Str.ProgressIndicator])
-        val progressValues = listOf(0.0f, 0.25f, 0.5f, 0.75f, 1.0f, null)
-        val animatedProgressValue by rememberInfiniteTransition().animateFloat(
+        val progressValues = remember { listOf(0.0f, 0.25f, 0.5f, 0.75f, 1.0f, null) }
+        val animatedProgress = rememberInfiniteTransition().animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -39,7 +40,7 @@ fun LazyListScope.progressIndicatorSection() {
         )
 
         LinearProgressIndicator(
-            progress = animatedProgressValue,
+            progress = { animatedProgress.value },
             modifier = Modifier
                 .padding(horizontal = 15.dp)
                 .padding(bottom = 12.dp),
@@ -52,25 +53,26 @@ fun LazyListScope.progressIndicatorSection() {
                     .padding(bottom = 12.dp),
             )
         }
-        FlowRow(
+        FlexBox(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
                 .padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            config = {
+                wrap(FlexWrap.Wrap)
+                justifyContent(FlexJustifyContent.SpaceEvenly)
+                alignItems(FlexAlignItems.Center)
+            },
         ) {
             CircularProgressIndicator(
-                progress = animatedProgressValue,
+                progress = { animatedProgress.value },
             )
             progressValues.forEach { progressValue ->
                 CircularProgressIndicator(
                     progress = progressValue,
                 )
             }
-            InfiniteProgressIndicator(
-                modifier = Modifier
-                    .align(alignment = Alignment.CenterVertically),
-            )
+            InfiniteProgressIndicator()
         }
     }
 }

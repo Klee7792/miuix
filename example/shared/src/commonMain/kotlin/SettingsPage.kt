@@ -3,27 +3,25 @@
 
 @file:OptIn(ExperimentalScrollBarApi::class)
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import component.CardItem
+import component.groupedCardItems
 import i18n.LocalStrings
 import i18n.Str
 import misc.VersionInfo
 import navigation.Route
-import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -31,53 +29,29 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.miuix.kmp.nav.transition.NavTransitionCorners
+import top.yukonga.miuix.kmp.nav.transition.navTransitionSource
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeColorSpec
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import utils.AdaptiveTopAppBar
 import utils.BlurredBar
 import utils.pageContentPadding
 import utils.pageScrollModifiers
 import utils.rememberBlurBackdrop
 
-// Option labels that mirror a library enum are shown verbatim.
 private val NavigationBarDisplayModeOptions = listOf("IconAndText", "IconOnly", "IconWithSelectedLabel")
+private val SidebarStyleOptions = listOf("Original", "Glass")
+private val FloatingNavigationBarStyleOptions = listOf("Original", "Glass", "iOS-like")
 private val FloatingNavigationBarPositionOptions = listOf("Center", "Start", "End")
 private val FloatingToolbarPositionOptions =
     listOf("TopStart", "CenterStart", "BottomStart", "TopEnd", "CenterEnd", "BottomEnd", "TopCenter", "BottomCenter")
+private val FloatingToolbarOrientationOptions = listOf("Horizontal", "Vertical")
 private val FabPositionOptions = listOf("Start", "Center", "End", "EndOverlay")
-private val NavTransitionStyleOptions = listOf("Miuix", "AOSP")
-
-// Same order as [ui.KeyColors].
-private val KeyColorLabelKeys =
-    listOf(Str.Blue, Str.Green, Str.Purple, Str.Yellow, Str.Orange, Str.Pink, Str.Teal)
-
-// Labels of the palette-style / color-spec dropdowns are resolved through [Str] so that they follow
-// the active language. An exhaustive `when` (instead of a positional list) keeps the option order
-// identical to the enum declaration order - adding an upstream enum value fails the build instead of
-// silently shifting every selection, because `selectedIndex` is the raw enum ordinal.
-private fun ThemePaletteStyle.labelKey(): Str = when (this) {
-    ThemePaletteStyle.TonalSpot -> Str.TonalSpot
-    ThemePaletteStyle.Neutral -> Str.Neutral
-    ThemePaletteStyle.Vibrant -> Str.Vibrant
-    ThemePaletteStyle.Expressive -> Str.Expressive
-    ThemePaletteStyle.Rainbow -> Str.Rainbow
-    ThemePaletteStyle.FruitSalad -> Str.FruitSalad
-    ThemePaletteStyle.Monochrome -> Str.Monochrome
-    ThemePaletteStyle.Fidelity -> Str.Fidelity
-    ThemePaletteStyle.Content -> Str.Content
-}
-
-private fun ThemeColorSpec.labelKey(): Str = when (this) {
-    ThemeColorSpec.Spec2021 -> Str.Spec2021
-    ThemeColorSpec.Spec2025 -> Str.Spec2025
-}
+private val TopAppBarStyleOptions = listOf("Original", "Glass")
 
 @Composable
 fun SettingsPage(
@@ -93,7 +67,7 @@ fun SettingsPage(
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop, blurActive, topAppBarScrollBehavior) {
+            BlurredBar(backdrop, blurActive) {
                 AdaptiveTopAppBar(
                     title = s[Str.Settings],
                     showTopAppBar = appState.showTopAppBar,
@@ -106,10 +80,7 @@ fun SettingsPage(
         },
     ) { innerPadding ->
         SettingsContent(
-            padding = PaddingValues(
-                top = innerPadding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding(),
-            ),
+            contentPadding = pageContentPadding(innerPadding, padding),
             topAppBarScrollBehavior = topAppBarScrollBehavior,
             backdrop = backdrop,
         )
@@ -118,7 +89,7 @@ fun SettingsPage(
 
 @Composable
 private fun SettingsContent(
-    padding: PaddingValues,
+    contentPadding: PaddingValues,
     topAppBarScrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
 ) {
@@ -128,34 +99,6 @@ private fun SettingsContent(
     val updateAppState = LocalUpdateAppState.current
     val navigator = LocalNavigator.current
     val lazyListState = rememberLazyListState()
-
-    // Option labels are resolved here so that they follow the language setting.
-    val languageOptions = remember(s) {
-        listOf(
-            s[Str.LanguageSystem],
-            "中文",
-            "English",
-        )
-    }
-    val colorModeOptions = remember(s) {
-        listOf(
-            s[Str.System],
-            s[Str.Light],
-            s[Str.Dark],
-            s[Str.MonetSystem],
-            s[Str.MonetLight],
-            s[Str.MonetDark],
-        )
-    }
-    val keyColorOptions = remember(s) { listOf(s[Str.Default]) + KeyColorLabelKeys.map { s[it] } }
-    val paletteStyleOptions = remember(s) { ThemePaletteStyle.entries.map { s[it.labelKey()] } }
-    val colorSpecOptions = remember(s) { ThemeColorSpec.entries.map { s[it.labelKey()] } }
-    val pagerGestureModeOptions = remember(s) { listOf(s[Str.Default], s[Str.CrossAxis], s[Str.IosLike]) }
-    val floatingNavigationBarStyleOptions = remember(s) { listOf(s[Str.Default], s[Str.IosLike]) }
-    val floatingToolbarOrientationOptions = remember(s) { listOf(s[Str.Horizontal], s[Str.Vertical]) }
-    val blurStyleOptions = remember(s) { listOf(s[Str.Gaussian], s[Str.Progressive]) }
-
-    val contentPadding = pageContentPadding(padding, padding, isWideScreen)
     Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
         LazyColumn(
             state = lazyListState,
@@ -164,238 +107,269 @@ private fun SettingsContent(
                 appState.showTopAppBar,
                 topAppBarScrollBehavior,
             ),
+            overscrollEffect = null,
             contentPadding = contentPadding,
         ) {
-            item(key = "settingsUi") {
-                Card(
-                    modifier = Modifier.padding(12.dp),
-                ) {
-                    OverlayDropdownPreference(
-                        title = s[Str.Language],
-                        items = languageOptions,
-                        selectedIndex = appState.language,
-                        onSelectedIndexChange = { updateAppState { state -> state.copy(language = it) } },
-                    )
-                    SwitchPreference(
-                        title = s[Str.ShowFPSMonitor],
-                        checked = appState.showFPSMonitor,
-                        onCheckedChange = { updateAppState { state -> state.copy(showFPSMonitor = it) } },
-                    )
-                    OverlayDropdownPreference(
-                        title = s[Str.ColorMode],
-                        items = colorModeOptions,
-                        selectedIndex = appState.colorMode,
-                        onSelectedIndexChange = { updateAppState { state -> state.copy(colorMode = it) } },
-                    )
-                    AnimatedVisibility(visible = appState.colorMode in 3..5) {
-                        OverlayDropdownPreference(
-                            title = s[Str.KeyColor],
-                            items = keyColorOptions,
-                            selectedIndex = appState.seedIndex,
-                            onSelectedIndexChange = { updateAppState { state -> state.copy(seedIndex = it) } },
-                        )
-                    }
-                    AnimatedVisibility(visible = appState.colorMode in 3..5 && appState.seedIndex > 0) {
-                        Column {
-                            OverlayDropdownPreference(
-                                title = s[Str.PaletteStyle],
-                                items = paletteStyleOptions,
-                                selectedIndex = appState.paletteStyle,
-                                onSelectedIndexChange = { updateAppState { state -> state.copy(paletteStyle = it) } },
+            groupedCardItems(
+                keyPrefix = "settingsUi",
+                outerTopPadding = 12.dp,
+                outerBottomPadding = 12.dp,
+                items = buildList {
+                    add(
+                        CardItem("language") {
+                            GlassDropdownPreference(
+                                backdrop = backdrop,
+                                title = s[Str.Language],
+                                items = listOf(s[Str.LanguageSystem], "中文", "English"),
+                                selectedIndex = appState.language,
+                                onSelectedIndexChange = { updateAppState { state -> state.copy(language = it) } },
                             )
-                            OverlayDropdownPreference(
-                                title = s[Str.ColorSpec],
-                                items = colorSpecOptions,
-                                selectedIndex = appState.colorSpec,
-                                onSelectedIndexChange = { updateAppState { state -> state.copy(colorSpec = it) } },
-                            )
-                        }
-                    }
-                    AnimatedVisibility(visible = isRuntimeShaderSupported()) {
-                        SwitchPreference(
-                            title = s[Str.EnableSquircleShapes],
-                            checked = appState.enableSquircle,
-                            onCheckedChange = { updateAppState { state -> state.copy(enableSquircle = it) } },
-                        )
-                    }
-                    AnimatedVisibility(visible = isRuntimeShaderSupported()) {
-                        SwitchPreference(
-                            title = s[Str.EnableBlurEffect],
-                            checked = appState.enableBlur,
-                            onCheckedChange = { updateAppState { state -> state.copy(enableBlur = it) } },
-                        )
-                    }
-                    SwitchPreference(
-                        title = s[Str.EnableScrollEndHaptic],
-                        checked = appState.enableScrollEndHaptic,
-                        onCheckedChange = { updateAppState { state -> state.copy(enableScrollEndHaptic = it) } },
+                        },
                     )
-                    SwitchPreference(
-                        title = s[Str.EnablePageUserScroll],
-                        checked = appState.enablePageUserScroll,
-                        onCheckedChange = { updateAppState { state -> state.copy(enablePageUserScroll = it) } },
-                    )
-                    AnimatedVisibility(visible = appState.enablePageUserScroll) {
-                        OverlayDropdownPreference(
-                            title = s[Str.PagerGestureMode],
-                            items = pagerGestureModeOptions,
-                            selectedIndex = appState.pagerInterceptionMode,
-                            onSelectedIndexChange = { updateAppState { state -> state.copy(pagerInterceptionMode = it) } },
-                        )
-                    }
-                    SwitchPreference(
-                        title = s[Str.ShowTopAppBar],
-                        checked = appState.showTopAppBar,
-                        onCheckedChange = { updateAppState { state -> state.copy(showTopAppBar = it) } },
-                    )
-                    AnimatedVisibility(visible = appState.showTopAppBar && appState.enableBlur && isRuntimeShaderSupported()) {
-                        OverlayDropdownPreference(
-                            title = s[Str.TopAppBarBlurStyle],
-                            items = blurStyleOptions,
-                            selectedIndex = appState.blurStyle,
-                            onSelectedIndexChange = { updateAppState { state -> state.copy(blurStyle = it) } },
-                        )
-                    }
-                    SwitchPreference(
-                        title = if (isWideScreen) s[Str.ShowNavigationRail] else s[Str.ShowNavigationBar],
-                        checked = appState.showNavigationBar,
-                        onCheckedChange = { updateAppState { state -> state.copy(showNavigationBar = it) } },
-                    )
-                    AnimatedVisibility(visible = appState.showNavigationBar) {
-                        SwitchPreference(
-                            title = s[Str.ShowNavigationBadge],
-                            checked = appState.showNavigationBarBadge,
-                            onCheckedChange = { updateAppState { state -> state.copy(showNavigationBarBadge = it) } },
-                        )
-                    }
-                    AnimatedVisibility(visible = appState.showNavigationBar && !isWideScreen && !appState.useFloatingNavigationBar) {
-                        OverlayDropdownPreference(
-                            title = s[Str.NavigationBarMode],
-                            items = NavigationBarDisplayModeOptions,
-                            selectedIndex = appState.navigationBarMode,
-                            onSelectedIndexChange = { updateAppState { state -> state.copy(navigationBarMode = it) } },
-                        )
-                    }
-                    AnimatedVisibility(visible = appState.showNavigationBar && !isWideScreen) {
-                        Column {
+                    add(
+                        CardItem("fpsMonitor") {
                             SwitchPreference(
-                                title = s[Str.UseFloatingNavigationBar],
-                                checked = appState.useFloatingNavigationBar,
-                                onCheckedChange = { updateAppState { state -> state.copy(useFloatingNavigationBar = it) } },
+                                title = s[Str.ShowFPSMonitor],
+                                checked = appState.showFPSMonitor,
+                                onCheckedChange = { updateAppState { state -> state.copy(showFPSMonitor = it) } },
                             )
-                            AnimatedVisibility(visible = appState.useFloatingNavigationBar) {
-                                Column {
-                                    OverlayDropdownPreference(
+                        },
+                    )
+                    add(
+                        CardItem("themeSettings") {
+                            ArrowPreference(
+                                title = s[Str.ThemeSettings],
+                                modifier = Modifier.navTransitionSource(
+                                    Route.ThemeSettings,
+                                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                                    corners = NavTransitionCorners(0.dp, 0.dp, CardDefaults.CornerRadius, CardDefaults.CornerRadius),
+                                    sourceKey = "themeSettings",
+                                ),
+                                onClick = { navigator.push(Route.ThemeSettings) },
+                            )
+                        },
+                    )
+                },
+            )
+            item(key = "settingsLayoutTitle") { SmallTitle("Layout") }
+            groupedCardItems(
+                keyPrefix = "settingsLayout",
+                outerTopPadding = 0.dp,
+                outerBottomPadding = 12.dp,
+                items = buildList {
+                    add(
+                        CardItem("showTopAppBar") {
+                            SwitchPreference(
+                                title = s[Str.ShowTopAppBar],
+                                checked = appState.showTopAppBar,
+                                onCheckedChange = { updateAppState { state -> state.copy(showTopAppBar = it) } },
+                            )
+                        },
+                    )
+                    if (appState.showTopAppBar) {
+                        add(
+                            CardItem("topAppBarStyle") {
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = "TopAppBar Style",
+                                    items = TopAppBarStyleOptions,
+                                    selectedIndex = appState.topAppBarStyle,
+                                    onSelectedIndexChange = { updateAppState { state -> state.copy(topAppBarStyle = it) } },
+                                )
+                            },
+                        )
+                    }
+                    add(
+                        CardItem("showNavigationBar") {
+                            SwitchPreference(
+                                title = if (isWideScreen) s[Str.ShowNavigationRail] else s[Str.ShowNavigationBar],
+                                checked = appState.showNavigationBar,
+                                onCheckedChange = { updateAppState { state -> state.copy(showNavigationBar = it) } },
+                            )
+                        },
+                    )
+                    if (appState.showNavigationBar && isWideScreen) {
+                        add(
+                            CardItem("sidebarStyle") {
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = "Sidebar Style",
+                                    items = SidebarStyleOptions,
+                                    selectedIndex = appState.navigationRailStyle,
+                                    onSelectedIndexChange = { updateAppState { state -> state.copy(navigationRailStyle = it) } },
+                                )
+                            },
+                        )
+                    }
+                    if (appState.showNavigationBar) {
+                        add(
+                            CardItem("navigationBadge") {
+                                SwitchPreference(
+                                    title = s[Str.ShowNavigationBadge],
+                                    checked = appState.showNavigationBarBadge,
+                                    onCheckedChange = { updateAppState { state -> state.copy(showNavigationBarBadge = it) } },
+                                )
+                            },
+                        )
+                    }
+                    if (appState.showNavigationBar && !isWideScreen && !appState.useFloatingNavigationBar) {
+                        add(
+                            CardItem("navigationBarMode") {
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = s[Str.NavigationBarMode],
+                                    items = NavigationBarDisplayModeOptions,
+                                    selectedIndex = appState.navigationBarMode,
+                                    onSelectedIndexChange = { updateAppState { state -> state.copy(navigationBarMode = it) } },
+                                )
+                            },
+                        )
+                    }
+                    if (appState.showNavigationBar && !isWideScreen) {
+                        add(
+                            CardItem("useFloatingNavigationBar") {
+                                SwitchPreference(
+                                    title = s[Str.UseFloatingNavigationBar],
+                                    checked = appState.useFloatingNavigationBar,
+                                    onCheckedChange = { updateAppState { state -> state.copy(useFloatingNavigationBar = it) } },
+                                )
+                            },
+                        )
+                        if (appState.useFloatingNavigationBar) {
+                            add(
+                                CardItem("floatingNavigationBarStyle") {
+                                    GlassDropdownPreference(
+                                        backdrop = backdrop,
                                         title = s[Str.FloatingNavigationBarStyle],
-                                        items = floatingNavigationBarStyleOptions,
+                                        items = FloatingNavigationBarStyleOptions,
                                         selectedIndex = appState.floatingNavigationBarStyle,
-                                        onSelectedIndexChange = { updateAppState { state -> state.copy(floatingNavigationBarStyle = it) } },
+                                        onSelectedIndexChange = {
+                                            updateAppState { state -> state.copy(floatingNavigationBarStyle = it) }
+                                        },
                                     )
-                                    AnimatedVisibility(visible = appState.floatingNavigationBarStyle == 0) {
-                                        Column {
-                                            OverlayDropdownPreference(
-                                                title = s[Str.FloatingNavigationBarPosition],
-                                                items = FloatingNavigationBarPositionOptions,
-                                                selectedIndex = appState.floatingNavigationBarPosition,
-                                                onSelectedIndexChange = { updateAppState { state -> state.copy(floatingNavigationBarPosition = it) } },
-                                            )
-                                        }
-                                    }
-                                }
+                                },
+                            )
+                            if (appState.floatingNavigationBarStyle == 0) {
+                                add(
+                                    CardItem("floatingNavigationBarPosition") {
+                                        GlassDropdownPreference(
+                                            backdrop = backdrop,
+                                            title = s[Str.FloatingNavigationBarPosition],
+                                            items = FloatingNavigationBarPositionOptions,
+                                            selectedIndex = appState.floatingNavigationBarPosition,
+                                            onSelectedIndexChange = {
+                                                updateAppState { state -> state.copy(floatingNavigationBarPosition = it) }
+                                            },
+                                        )
+                                    },
+                                )
                             }
                         }
                     }
-                    SwitchPreference(
-                        title = s[Str.ShowFloatingToolbar],
-                        checked = appState.showFloatingToolbar,
-                        onCheckedChange = { updateAppState { state -> state.copy(showFloatingToolbar = it) } },
-                    )
-                    AnimatedVisibility(visible = appState.showFloatingToolbar) {
-                        Column {
-                            OverlayDropdownPreference(
-                                title = s[Str.FloatingToolbarPosition],
-                                items = FloatingToolbarPositionOptions,
-                                selectedIndex = appState.floatingToolbarPosition,
-                                onSelectedIndexChange = { updateAppState { state -> state.copy(floatingToolbarPosition = it) } },
+                    add(
+                        CardItem("showFloatingToolbar") {
+                            SwitchPreference(
+                                title = s[Str.ShowFloatingToolbar],
+                                checked = appState.showFloatingToolbar,
+                                onCheckedChange = { updateAppState { state -> state.copy(showFloatingToolbar = it) } },
                             )
-                            OverlayDropdownPreference(
-                                title = s[Str.FloatingToolbarOrientation],
-                                items = floatingToolbarOrientationOptions,
-                                selectedIndex = appState.floatingToolbarOrientation,
-                                onSelectedIndexChange = { updateAppState { state -> state.copy(floatingToolbarOrientation = it) } },
-                            )
-                        }
-                    }
-                    SwitchPreference(
-                        title = s[Str.ShowFloatingActionButton],
-                        checked = appState.showFloatingActionButton,
-                        onCheckedChange = { updateAppState { state -> state.copy(showFloatingActionButton = it) } },
+                        },
                     )
-                    AnimatedVisibility(visible = appState.showFloatingActionButton) {
-                        OverlayDropdownPreference(
-                            title = s[Str.FloatingActionButtonPosition],
-                            items = FabPositionOptions,
-                            selectedIndex = appState.floatingActionButtonPosition,
-                            onSelectedIndexChange = { updateAppState { state -> state.copy(floatingActionButtonPosition = it) } },
+                    if (appState.showFloatingToolbar) {
+                        add(
+                            CardItem("floatingToolbarPosition") {
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = s[Str.FloatingToolbarPosition],
+                                    items = FloatingToolbarPositionOptions,
+                                    selectedIndex = appState.floatingToolbarPosition,
+                                    onSelectedIndexChange = { updateAppState { state -> state.copy(floatingToolbarPosition = it) } },
+                                )
+                            },
+                        )
+                        add(
+                            CardItem("floatingToolbarOrientation") {
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = s[Str.FloatingToolbarOrientation],
+                                    items = FloatingToolbarOrientationOptions,
+                                    selectedIndex = appState.floatingToolbarOrientation,
+                                    onSelectedIndexChange = { updateAppState { state -> state.copy(floatingToolbarOrientation = it) } },
+                                )
+                            },
+                        )
+                        add(
+                            CardItem("floatingToolbarStyle") {
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = "FloatingToolbar Style",
+                                    items = TopAppBarStyleOptions,
+                                    selectedIndex = appState.floatingToolbarStyle,
+                                    onSelectedIndexChange = { updateAppState { state -> state.copy(floatingToolbarStyle = it) } },
+                                )
+                            },
                         )
                     }
-                }
-            }
-            item(key = "settingsTransition") {
-                SmallTitle(s[Str.Navigation])
-                Card(
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
-                ) {
-                    OverlayDropdownPreference(
-                        title = s[Str.TransitionStyle],
-                        items = NavTransitionStyleOptions,
-                        selectedIndex = appState.navTransitionStyle,
-                        onSelectedIndexChange = { updateAppState { state -> state.copy(navTransitionStyle = it) } },
+                    add(
+                        CardItem("showFloatingActionButton") {
+                            SwitchPreference(
+                                title = s[Str.ShowFloatingActionButton],
+                                checked = appState.showFloatingActionButton,
+                                onCheckedChange = { updateAppState { state -> state.copy(showFloatingActionButton = it) } },
+                            )
+                        },
                     )
-                    SwitchPreference(
-                        title = s[Str.EnableCornerClip],
-                        summary = s[Str.ClipTheTopSceneWithRoundedCornersDuringTrans],
-                        checked = appState.enableCornerClip,
-                        onCheckedChange = { updateAppState { state -> state.copy(enableCornerClip = it) } },
-                    )
-                    SwitchPreference(
-                        title = s[Str.EnableDim],
-                        summary = s[Str.DimTheSceneBehindDuringTransitions],
-                        checked = appState.enableDim,
-                        onCheckedChange = { updateAppState { state -> state.copy(enableDim = it) } },
-                    )
-                    SwitchPreference(
-                        title = s[Str.BlockInputDuringTransition],
-                        summary = s[Str.BlockTouchInputOnTheNonTargetScene],
-                        checked = appState.blockInputDuringTransition,
-                        onCheckedChange = { updateAppState { state -> state.copy(blockInputDuringTransition = it) } },
-                    )
-                    SwitchPreference(
-                        title = s[Str.EnableSwipeBack],
-                        summary = s[Str.SwipeAPushedPageToPopItDirectionFollowsLayou],
-                        checked = appState.enableSwipeBack,
-                        onCheckedChange = { updateAppState { state -> state.copy(enableSwipeBack = it) } },
-                    )
-                }
-            }
-            item(key = "settingsAbout") {
-                SmallTitle(s[Str.Other])
-                Card(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                ) {
-                    ArrowPreference(
-                        title = s[Str.About],
-                        summary = s[Str.AboutThisExampleApp],
-                        onClick = { navigator.push(Route.About) },
-                    )
-                }
-            }
-            item { Spacer(modifier = Modifier.height(12.dp)) }
+                    if (appState.showFloatingActionButton) {
+                        add(
+                            CardItem("floatingActionButtonPosition") {
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = s[Str.FloatingActionButtonPosition],
+                                    items = FabPositionOptions,
+                                    selectedIndex = appState.floatingActionButtonPosition,
+                                    onSelectedIndexChange = {
+                                        updateAppState { state -> state.copy(floatingActionButtonPosition = it) }
+                                    },
+                                )
+                            },
+                        )
+                        add(
+                            CardItem("floatingActionButtonStyle") {
+                                GlassDropdownPreference(
+                                    backdrop = backdrop,
+                                    title = "FloatingActionButton Style",
+                                    items = TopAppBarStyleOptions,
+                                    selectedIndex = appState.floatingActionButtonStyle,
+                                    onSelectedIndexChange = { updateAppState { state -> state.copy(floatingActionButtonStyle = it) } },
+                                )
+                            },
+                        )
+                    }
+                },
+            )
+            item(key = "settingsAboutTitle") { SmallTitle(s[Str.Other]) }
+            groupedCardItems(
+                keyPrefix = "settingsAbout",
+                outerTopPadding = 0.dp,
+                outerBottomPadding = 0.dp,
+                items = listOf(
+                    CardItem("about") {
+                        ArrowPreference(
+                            title = s[Str.About],
+                            summary = s[Str.AboutThisExampleApp],
+                            modifier = Modifier.navTransitionSource(Route.About, containerColor = MiuixTheme.colorScheme.surfaceContainer, sourceKey = "about"),
+                            onClick = { navigator.push(Route.About) },
+                        )
+                    },
+                ),
+            )
+            item(key = "settingsBottomSpacer") { Spacer(modifier = Modifier.height(12.dp)) }
         }
         VerticalScrollBar(
             adapter = rememberScrollBarAdapter(lazyListState),
             modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
             trackPadding = contentPadding,
+            topAppBarScrollBehavior = topAppBarScrollBehavior.takeIf { appState.showTopAppBar },
         )
     }
 }
